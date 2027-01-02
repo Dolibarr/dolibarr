@@ -1,5 +1,6 @@
 <?php
 /* Copyright (C) 2007-2010  Laurent Destailleur     <eldy@users.sourceforge.net>
+ * Copyright (C) 2026		Jose Martinez				<jose.martinez@pichinov.com>
  * Copyright (C) 2007-2010  Jean Heimburger         <jean@tiaris.info>
  * Copyright (C) 2011-2014  Juanjo Menent           <jmenent@2byte.es>
  * Copyright (C) 2012       Regis Houssin           <regis.houssin@inodbox.com>
@@ -33,11 +34,6 @@ global $mysoc;
 
 // Load Dolibarr environment
 require '../../main.inc.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/report.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
-require_once DOL_DOCUMENT_ROOT.'/societe/class/client.class.php';
-
 /**
  * @var Conf $conf
  * @var DoliDB $db
@@ -46,6 +42,10 @@ require_once DOL_DOCUMENT_ROOT.'/societe/class/client.class.php';
  * @var Translate $langs
  * @var User $user
  */
+require_once DOL_DOCUMENT_ROOT.'/core/lib/report.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+require_once DOL_DOCUMENT_ROOT.'/societe/class/client.class.php';
 
 // Load translation files required by the page
 $langs->loadLangs(array('companies', 'other', 'bills', 'compta'));
@@ -70,6 +70,10 @@ if (isModEnabled('comptabilite')) {
 }
 if (isModEnabled('accounting')) {
 	$result = restrictedArea($user, 'accounting', '', '', 'comptarapport');
+}
+// When no accountancy module is enabled, no permission covers this page, so we refuse the access.
+if (!isModEnabled('comptabilite') && !isModEnabled('accounting')) {
+	accessforbidden();
 }
 
 /*
@@ -123,6 +127,13 @@ report_header($name, '', $period, $periodlink, $description, $builddate, $export
 
 $idpays = $mysoc->country_id;
 
+// Get only one VAT rate by line, the one of the entity first, or the amounts of the line would be counted several times
+$sqlvat = "SELECT t.rowid FROM ".MAIN_DB_PREFIX."c_tva as t";
+$sqlvat .= " WHERE t.taux = fd.tva_tx AND t.recuperableonly = fd.info_bits AND t.fk_pays = ".((int) $idpays);
+$sqlvat .= " AND t.entity IN (".getEntity('c_tva').")";
+$sqlvat .= " ORDER BY CASE WHEN t.code = COALESCE(fd.vat_src_code, '') THEN 0 ELSE 1 END, t.entity DESC, t.rowid";
+$sqlvat .= $db->plimit(1);
+
 $sql = "SELECT f.rowid, f.ref, f.type, f.datef, f.ref_client, f.situation_cycle_ref,";
 $sql .= " fd.product_type, fd.total_ht, fd.total_tva, fd.tva_tx, fd.total_ttc, fd.localtax1_tx, fd.localtax2_tx, fd.total_localtax1, fd.total_localtax2, fd.rowid as id, fd.situation_percent,";
 $sql .= " s.rowid as socid, s.nom as name, s.code_compta as code_compta_client, s.client,";
@@ -140,9 +151,8 @@ if (getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED')) {
 }
 $sql .= " JOIN ".MAIN_DB_PREFIX."facture as f ON f.rowid = fd.fk_facture";
 $sql .= " JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = f.fk_soc";
-$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."c_tva ct ON fd.tva_tx = ct.taux AND fd.info_bits = ct.recuperableonly AND ct.fk_pays = ".((int) $idpays);
+$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."c_tva as ct ON ct.rowid = (".$sqlvat.")";
 $sql .= " WHERE f.entity IN (".getEntity('invoice').")";
-$sql .= " AND ct.entity IN (".getEntity('invoice').")";
 $sql .= " AND f.fk_statut > 0";
 if (getDolGlobalString('FACTURE_DEPOSITS_ARE_JUST_PAYMENTS')) {
 	$sql .= " AND f.type IN (".Facture::TYPE_STANDARD.",".Facture::TYPE_REPLACEMENT.",".Facture::TYPE_CREDIT_NOTE.",".Facture::TYPE_SITUATION.")";
@@ -154,6 +164,11 @@ $sql .= " AND fd.product_type IN (0,1)";
 if ($date_start && $date_end) {
 	$sql .= " AND f.datef >= '".$db->idate($date_start)."' AND f.datef <= '".$db->idate($date_end)."'";
 }
+
+// Add SQL restrictions from hooks (context selljournallist / purchasejournallist), e.g. a deposit pivot date
+$parameters = array('date_start' => $date_start, 'date_end' => $date_end);
+$reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters); // Note that $action and $object may have been modified by some hooks
+$sql .= $hookmanager->resPrint;
 $sql .= " ORDER BY f.rowid";
 
 // TODO Find a better trick to avoid problem with some mysql installations

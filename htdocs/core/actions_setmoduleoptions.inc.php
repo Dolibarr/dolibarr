@@ -114,6 +114,7 @@ if ($action == 'deletefile' && $modulepart == 'doctemplates' && !empty($user->ad
 		$tmpdir = DOL_DATA_ROOT.'/'.$tmpdir;	// Complete with DOL_DATA_ROOT. Only files into DOL_DATA_ROOT can be reach/set
 		if (!is_dir($tmpdir)) {
 			if (empty($nomessageinsetmoduleoptions)) {
+				$langs->load("errors");
 				setEventMessages($langs->trans("ErrorDirNotFound", $tmpdir), null, 'warnings');
 			}
 		} else {
@@ -174,6 +175,7 @@ if ($action == 'setModuleOptions' && !empty($user->admin)) {
 			$tmpdir = DOL_DATA_ROOT.'/'.$tmpdir;	// Complete with DOL_DATA_ROOT. Only files into DOL_DATA_ROOT can be reach/set
 			if (!is_dir($tmpdir)) {
 				if (empty($nomessageinsetmoduleoptions)) {
+					$langs->load("errors");
 					setEventMessages($langs->trans("ErrorDirNotFound", $tmpdir), null, 'warnings');
 				}
 			} else {
@@ -217,7 +219,9 @@ if ($action == 'setModuleOptions' && !empty($user->admin)) {
 					$finfo = finfo_open(FILEINFO_MIME_TYPE);
 					if ($finfo) {
 						$detectedmime = (string) finfo_file($finfo, $files['tmp_name'][$idx]);
-						finfo_close($finfo);
+						if (PHP_VERSION_ID < 80100) {
+							finfo_close($finfo);	// No effect since PHP 8.1, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+						}
 					}
 				}
 				if (!empty($detectedmime) && !in_array(strtolower($detectedmime), $allowedmimes, true)) {

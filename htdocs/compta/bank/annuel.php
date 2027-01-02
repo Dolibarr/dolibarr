@@ -52,8 +52,9 @@ $ref = GETPOST('ref');
 $hookmanager->initHooks(array('bankannualreport', 'globalcard'));
 
 // Security check
-$fieldvalue = (!empty($id) ? $id : (!empty($ref) ? $ref : ''));
-$fieldtype = (!empty($ref) ? 'ref' : 'rowid');
+// The access check by ref keeps only digits of the ref, so we check on the id of the account found with the ref
+$fieldvalue = (!empty($id) ? $id : (!empty($ref) ? dol_getIdFromCode($db, $ref, 'bank_account', 'ref', 'rowid', 1) : ''));
+$fieldtype = 'rowid';
 if ($user->socid) {
 	$socid = $user->socid;
 }
@@ -61,7 +62,7 @@ $result = restrictedArea($user, 'banque', $fieldvalue, 'bank_account&bank_accoun
 
 $year_start = GETPOST('year_start');
 //$year_current = strftime("%Y", time());
-$year_current = (int) dol_print_date(time(), "%Y");
+$year_current = (int) dol_print_date(dol_now(), "%Y");
 if (!$year_start) {
 	$year_start = $year_current - 2;
 	$year_end = $year_current;

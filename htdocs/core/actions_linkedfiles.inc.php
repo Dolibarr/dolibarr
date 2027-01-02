@@ -178,27 +178,31 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 			// If it exists, remove thumb.
 			$regs = array();
 			if (preg_match('/(\.jpg|\.jpeg|\.bmp|\.gif|\.png|\.tiff|\.webp|\.xpm|\.xbm|\.avif)$/i', $file, $regs)) {
-				$photo_vignette = basename(preg_replace('/'.$regs[0].'/i', '', $file).'_small'.$regs[0]);
+				$photo_vignette = basename(preg_replace('/'.preg_quote($regs[0], '/').'$/i', '', $file).'_small'.$regs[0]);
 				if (file_exists(dol_osencode($dirthumb.$photo_vignette))) {
 					dol_delete_file($dirthumb.$photo_vignette);
 				}
 
-				$photo_vignette = basename(preg_replace('/'.$regs[0].'/i', '', $file).'_mini'.$regs[0]);
+				$photo_vignette = basename(preg_replace('/'.preg_quote($regs[0], '/').'$/i', '', $file).'_mini'.$regs[0]);
 				if (file_exists(dol_osencode($dirthumb.$photo_vignette))) {
 					dol_delete_file($dirthumb.$photo_vignette);
 				}
 			}
 			setEventMessages($langs->trans("FileWasRemoved", $urlfile), null, 'mesgs');
 		} else {
+			$langs->load("errors");
 			setEventMessages($langs->trans("ErrorFailToDeleteFile", $urlfile), null, 'errors');
 		}
 	} elseif ($linkid) {	// delete of external link
 		require_once DOL_DOCUMENT_ROOT.'/core/class/link.class.php';
 		$link = new Link($db);
 		$link->fetch($linkid);
+		// Verify the link belongs to the current object to prevent IDOR
+		if (!is_object($object) || $link->objecttype != $object->element || $link->objectid != $object->id) {
+			accessforbidden();
+		}
 		$res = $link->delete($user);
 
-		$langs->load('link');
 		if ($res > 0) {
 			setEventMessages($langs->trans("LinkRemoved", $link->label), null, 'mesgs');
 		} else {
@@ -225,7 +229,12 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 
 	$link = new Link($db);
 	$f = $link->fetch(GETPOSTINT('linkid'));
+
 	if ($f > 0) {
+		// Verify the link belongs to the current object to prevent IDOR
+		if (!is_object($object) || $link->objecttype != $object->element || $link->objectid != $object->id) {
+			accessforbidden();
+		}
 		$link->url = GETPOST('link', 'alpha');
 		if (substr($link->url, 0, 7) != 'http://'
 			&& substr($link->url, 0, 8) != 'https://'
@@ -243,8 +252,8 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 			$link->share = '';
 		}
 		$res = $link->update($user);
-		if (!$res) {
-			setEventMessages($langs->trans("ErrorFailedToUpdateLink", $link->label), null, 'mesgs');
+		if ($res <= 0) {
+			setEventMessages($langs->trans("ErrorFailedToUpdateLink", $link->label), $link->errors, 'errors');
 		}
 	} else {
 		//error fetching
@@ -285,6 +294,15 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 				$dirforfile = $upload_dirold;
 			}
 
+			// Security: the directory must not contain '..'. The 'alpha' filter removes '../' and
+			// '..\' but not the value '..', so a section_dir of '..' makes the action work on the
+			// parent directory of the media directory (like the upload and delete actions already
+			// refuse with their own check on '..').
+			if (preg_match('/\.\./', $dirforfile)) {
+				$error++;
+				$langs->load("errors");
+				setEventMessages($langs->trans("ErrorWrongFileName"), null, 'errors');
+			}
 			// Security:
 			// Disallow file with some extensions. We rename them.
 			// Because if we put the documents directory into a directory inside web root (very bad), this allows to execute on demand arbitrary code.
@@ -295,7 +313,10 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 					$publicmediasdirwithslash .= '/';
 				}
 
-				if (strpos($dirforfile, $publicmediasdirwithslash) !== 0) {	// We never add .noexe on files into media directory
+				// Like for upload (dol_move_uploaded_file), we also add .noexe on files into media
+				// directory, unless MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR is set, because this
+				// directory is served by the web server of the website.
+				if (strpos($dirforfile, $publicmediasdirwithslash) !== 0 || !getDolGlobalInt('MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR')) {
 					$filenameto .= '.noexe';
 				}
 			}
@@ -363,6 +384,17 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 		include_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
 		$ecmfile = new EcmFiles($db);
 		$result = $ecmfile->fetch(GETPOSTINT('ecmfileid'));
+		// External users: the entry must be a file of the directory of this page, and not a hidden one
+		if ($result > 0 && !empty($user->socid)) {
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+			$tmpentrydir = rtrim(preg_replace('/\/+/', '/', DOL_DATA_ROOT.'/'.$ecmfile->filepath), '/');
+			$tmppagedir = rtrim(preg_replace('/\/+/', '/', (string) $upload_dir), '/');
+			if ($tmppagedir === '' || strpos($tmpentrydir.'/', $tmppagedir.'/') !== 0
+				|| (dolGetTicketRelativePath($tmpentrydir) !== null && dolIsTicketFileHidden($ecmfile->filename, dolGetTicketHiddenFiles($tmpentrydir)))) {
+				accessforbidden();
+			}
+		}
+
 		if ($result > 0) {
 			if ($shareenabled) {
 				if (empty($ecmfile->share)) {

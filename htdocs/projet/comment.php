@@ -57,6 +57,8 @@ $confirm = GETPOST('confirm', 'alpha');
 $withproject = GETPOSTINT('withproject');
 $mode = GETPOST('mode', 'aZ');
 
+$mode = GETPOST('mode');
+
 // Security check
 $socid = 0;
 //if ($user->socid > 0) $socid = $user->socid;    // For external user, no check is done on company because readability is managed by public status of project and assignment.
@@ -84,8 +86,16 @@ if ($id > 0 || !empty($ref)) {
 		$id = $object->id;
 	}
 }
+if (empty($object->id)) {
+	accessforbidden();
+}
 
-// include comment actions
+// Security check - scoped to the specific project
+restrictedArea($user, 'projet', $object->id, 'projet&project');
+$commentWrite = $object->restrictedProjectArea($user, 'write');
+$commentDelete = $object->restrictedProjectArea($user, 'delete');
+
+// include comment actions (after security check to prevent IDOR)
 include DOL_DOCUMENT_ROOT.'/core/actions_comments.inc.php';
 
 /*
@@ -119,7 +129,7 @@ if (!empty($_SESSION['pageforbacktolist']) && !empty($_SESSION['pageforbacktolis
 
 $morehtmlref = '<div class="refidno">';
 // Title
-$morehtmlref .= $object->title;
+$morehtmlref .= '<span class="banner-object-name-alias">'.dolPrintLabel($object->title).'</span>';
 // Thirdparty
 if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 	$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');
@@ -181,7 +191,7 @@ print '<table class="border centpercent">';
 
 // Description
 print '<td class="titlefield tdtop">'.$langs->trans("Description").'</td><td>';
-print nl2br($object->description);
+print nl2br((string) $object->description);
 print '</td></tr>';
 
 // Categories

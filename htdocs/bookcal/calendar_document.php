@@ -86,7 +86,7 @@ if ($id > 0 || !empty($ref)) {
 
 // There is several ways to check permission.
 // Set $enablepermissioncheck to 1 to enable a minimum low level of checks
-$enablepermissioncheck = 0;
+$enablepermissioncheck = 1;
 if ($enablepermissioncheck) {
 	$permissiontoread = $user->hasRight('bookcal', 'calendar', 'read');
 	$permissiontoadd = $user->hasRight('bookcal', 'calendar', 'write'); // Used by the include of actions_addupdatedelete.inc.php and actions_linkedfiles.inc.php
@@ -130,7 +130,7 @@ if ($object->id && $upload_dir !== null) {
 	// Show tabs
 	$head = calendarPrepareHead($object);
 
-	print dol_get_fiche_head($head, 'document', $langs->trans("Calendar"), -1, $object->picto);
+	print dol_get_fiche_head($head, 'document', $langs->trans("Calendar"), -1, $object->picto, 0, '', '', 0, '', 1);
 
 
 	// Build file list

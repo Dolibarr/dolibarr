@@ -3,6 +3,7 @@
  * Copyright (C) 2020		Thibault FOUCART	<support@ptibogxiv.net>
  * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2025		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -45,6 +46,7 @@ require '../../main.inc.php'; // Load $user and permissions
  * @var Conf $conf
  * @var DoliDB $db
  * @var HookManager $hookmanager
+ * @var Societe $mysoc
  * @var Translate $langs
  * @var User $user
  */
@@ -128,11 +130,39 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 						}
 					}
 				}
+
+				// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
+				$pricehtforresult = empty($prod->multiprices[$pricelevel]) ? $prod->price : $prod->multiprices[$pricelevel];
+				$pricettcforresult = empty($prod->multiprices_ttc[$pricelevel]) ? $prod->price_ttc : $prod->multiprices_ttc[$pricelevel];
+				if ((getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) && !empty($thirdparty->id)) {
+					// getSellPrice returns the price by customer if one exists, with the same rules as when the product is added to the order (see #36286)
+					$customersellprice = $prod->getSellPrice($mysoc, $thirdparty, 0);
+					$pricehtforresult = $customersellprice['pu_ht'];
+					$pricettcforresult = $customersellprice['pu_ttc'];
+				}
+				$prod->price_formated = price(price2num($pricehtforresult, 'MT'), 1, $langs, 1, -1, -1, $conf->currency);
+				$prod->price_ttc_formated = price(price2num($pricettcforresult, 'MT'), 1, $langs, 1, -1, -1, $conf->currency);
+
+				// Add entries to product from hooks, like the 'search' action below does for its rows.
+				// Browsing a category returns product objects, so the values returned by hooks are set as
+				// properties. Existing properties are never overwritten.
+				// The search action hands hooks an object carrying rowid: expose it here too, so a module
+				// written for that action also works when a category is browsed.
+				$prod->rowid = $prod->id;
+				$parameters = array();
+				$parameters['row'] = array('rowid' => $prod->id, 'object' => 'product');
+				$parameters['obj'] = $prod;
+				$hookmanager->executeHooks('takeposCompleteProductOrCategory', $parameters);
+				foreach ($hookmanager->resArray as $key => $val) {
+					if (!isset($prod->$key)) {
+						$prod->$key = $val;
+					}
+				}
+
+				// Removed properties we don't need into the JSON output. Done at the end so `db` and `fields`
+				// stay available for the processing above (getSellPrice needs db to read customer prices).
 				unset($prod->fields);
 				unset($prod->db);
-
-				$prod->price_formated = price(price2num(empty($prod->multiprices[$pricelevel]) ? $prod->price : $prod->multiprices[$pricelevel], 'MT'), 1, $langs, 1, -1, -1, $conf->currency);
-				$prod->price_ttc_formated = price(price2num(empty($prod->multiprices_ttc[$pricelevel]) ? $prod->price_ttc : $prod->multiprices_ttc[$pricelevel], 'MT'), 1, $langs, 1, -1, -1, $conf->currency);
 
 				$res[] = $prod;
 			}
@@ -239,7 +269,7 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 
 						$ig = '../public/theme/common/nophoto.png';
 						if (!getDolGlobalString('TAKEPOS_HIDE_PRODUCT_IMAGES')) {
-							$image = $objProd->show_photos('product', $conf->product->multidir_output[$objProd->entity], 'small', 1);
+							$image = $objProd->show_photos('product', $conf->product->multidir_output[(int) $objProd->entity], 'small', 1);
 
 							$match = array();
 							preg_match('@src="([^"]+)"@', $image, $match);
@@ -254,6 +284,16 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 							}
 						}
 
+
+						// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
+						$pricehtforresult = empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel];
+						$pricettcforresult = empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel];
+						if ((getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) && !empty($thirdparty->id)) {
+							// getSellPrice returns the price by customer if one exists, with the same rules as when the product is added to the order (see #36286)
+							$customersellprice = $objProd->getSellPrice($mysoc, $thirdparty, 0);
+							$pricehtforresult = $customersellprice['pu_ht'];
+							$pricettcforresult = $customersellprice['pu_ttc'];
+						}
 						$rows[] = array(
 							'rowid' => $obj->rowid,
 							'ref' => $obj->ref,
@@ -261,8 +301,8 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 							'tosell' => $obj->tosell,
 							'tobuy' => $obj->tobuy,
 							'barcode' => $search_term, // there is only one product matches the barcode rule and so the term is considered as the barcode of this product
-							'price' => empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel],
-							'price_ttc' => empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel],
+							'price' => $pricehtforresult,
+							'price_ttc' => $pricettcforresult,
 							'object' => 'product',
 							'img' => $ig,
 							'qty' => $qty,
@@ -357,7 +397,7 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 		while ($obj = $db->fetch_object($resql)) {
 			$objProd = new Product($db);
 			$objProd->fetch($obj->rowid);
-			$image = $objProd->show_photos('product', $conf->product->multidir_output[$objProd->entity], 'small', 1);
+			$image = $objProd->show_photos('product', $conf->product->multidir_output[(int) $objProd->entity], 'small', 1);
 
 			$match = array();
 			preg_match('@src="([^"]+)"@', $image, $match);
@@ -373,6 +413,16 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 				}
 			}
 
+
+			// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
+			$pricehtforresult = empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel];
+			$pricettcforresult = empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel];
+			if ((getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) && !empty($thirdparty->id)) {
+				// getSellPrice returns the price by customer if one exists, with the same rules as when the product is added to the order (see #36286)
+				$customersellprice = $objProd->getSellPrice($mysoc, $thirdparty, 0);
+				$pricehtforresult = $customersellprice['pu_ht'];
+				$pricettcforresult = $customersellprice['pu_ttc'];
+			}
 			$row = array(
 				'rowid' => $obj->rowid,
 				'ref' => $obj->ref,
@@ -380,19 +430,19 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 				'tosell' => $obj->tosell,
 				'tobuy' => $obj->tobuy,
 				'barcode' => $obj->barcode,
-				'price' => empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel],
-				'price_ttc' => empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel],
+				'price' => $pricehtforresult,
+				'price_ttc' => $pricettcforresult,
 				'object' => 'product',
 				'img' => $ig,
 				'qty' => 1,
-				'price_formated' => price(price2num(empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel], 'MT'), 1, $langs, 1, -1, -1, $conf->currency),
-				'price_ttc_formated' => price(price2num(empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel], 'MT'), 1, $langs, 1, -1, -1, $conf->currency)
+				'price_formated' => price(price2num($pricehtforresult, 'MT'), 1, $langs, 1, -1, -1, $conf->currency),
+				'price_ttc_formated' => price(price2num($pricettcforresult, 'MT'), 1, $langs, 1, -1, -1, $conf->currency)
 			);
 			// Add entries to row from hooks
 			$parameters = array();
 			$parameters['row'] = $row;
 			$parameters['obj'] = $obj;
-			$reshook = $hookmanager->executeHooks('completeAjaxReturnArray', $parameters);
+			$reshook = $hookmanager->executeHooks('takeposCompleteProductOrCategory', $parameters);
 			if ($reshook > 0) {
 				// replace
 				if (count($hookmanager->resArray)) {
@@ -434,7 +484,7 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 			print 'Failed to init printer with ID='.getDolGlobalInt('TAKEPOS_PRINTER_TO_USE'.$term);
 		}
 	}
-} elseif ($action == "printinvoiceticket" && $term != '' && $id > 0 && $user->hasRight('takepos', 'run') && $user->hasRight('facture', 'lire')) {
+} elseif ($action == "printinvoiceticket" && $term != '' && $id > 0 && $user->hasRight('takepos', 'run')) {
 	top_httphead('application/html');
 
 	require_once DOL_DOCUMENT_ROOT.'/takepos/class/dolreceiptprinter.class.php';
@@ -449,13 +499,28 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 		$resultinccounter = 0;
 		$templateidtouse = 0;
 
+		/*
 		$url = DOL_URL_ROOT."/blockedlog/ajax/block-add.php?id=".((int) $object->id).'&element='.urlencode($object->element)."&action=DOC_PREVIEW&token=".newToken();
 
 		$result = getURLContent($url, 'GET', '', 1, array(), array('http', 'https'), 2);
 
 		if ((string) $result['http_code'] == '200') {
+		*/
+		// Increase of counter is managed by the file that generate the ticket, so "receipt.php"
+
+		// Call trigger to log the $action 'DOC_PREVIEW' or 'DOC_DOWNLOAD'
+		$result = $object->call_trigger('DOC_PREVIEW', $user);
+
+		if ($result >= 0) {
 			$resultinccounter++;
-			$object->pos_print_counter++;	// increase counter to match the change in database
+			if ($object->status == Facture::STATUS_CLOSED) {
+				// If no more a temporary receipt, we increase counter by 1 (same rule as in receipt.php)
+				$sql = "UPDATE ".MAIN_DB_PREFIX."facture SET pos_print_counter = pos_print_counter + 1";
+				$sql .= " WHERE rowid = ".((int) $object->id);
+				$db->query($sql);
+
+				$object->pos_print_counter += 1;
+			}
 
 			$templateidtouse = getDolGlobalInt('TAKEPOS_TEMPLATE_TO_USE_FOR_INVOICES'.$term);	// Note that this may not be ignored by the sendToPrinter()
 		}
@@ -464,7 +529,7 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 			// Send to printer
 			$printer->sendToPrinter($object, $templateidtouse, getDolGlobalInt('TAKEPOS_PRINTER_TO_USE'.$term));
 		} else {
-			print 'Failed to update print counter for object ID='.$object->id;
+			print 'Failed to update print counter for object ID='.$object->id.' so we refuse to print.';
 		}
 	}
 } elseif ($action == 'getInvoice' && $user->hasRight('takepos', 'run')) {
@@ -473,9 +538,22 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 	require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 
 	$object = new Facture($db);
+	$result = 0;
 	if ($id > 0) {
-		$object->fetch($id);
+		$result = $object->fetch($id);
 	}
+
+	// Only an invoice created by the POS, in an entity of the user, can be read from the POS
+	if ($result <= 0 || $object->module_source != 'takepos' || !in_array($object->entity, explode(',', getEntity('invoice')))) {
+		print json_encode(array('error' => 'Access not allowed'));
+		$db->close();
+		return;
+	}
+
+	// Remove sensitive internal properties before serialization to avoid
+	// leaking the database connection parameters and the schema metadata.
+	unset($object->db);
+	unset($object->fields);
 
 	echo json_encode($object);
 } elseif ($action == 'thecheck' && $user->hasRight('takepos', 'run')) {

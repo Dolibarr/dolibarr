@@ -60,7 +60,7 @@ $action = GETPOST('action', 'aZ09');
 $id = GETPOSTINT('id');
 $excludeids = GETPOST('excludeids', 'intcomma');
 $showtype = GETPOSTINT('showtype');
-$showcode = GETPOSTINT('showcode');
+$showcode = GETPOST('showcode', 'aZ09');
 
 $object = new Societe($db);
 if ($id > 0) {
@@ -93,7 +93,7 @@ if (!empty($action) && $action == 'fetch' && !empty($id) && $user->hasRight('soc
 		$outref = $object->ref;
 		$outname = $object->name;
 		$outdesc = '';
-		$outtype = $object->type;
+		$outtype = $object->typent_id;
 
 		$outjson = array('ref' => $outref, 'name' => $outname, 'desc' => $outdesc, 'type' => $outtype);
 	}

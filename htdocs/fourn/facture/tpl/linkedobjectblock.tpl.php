@@ -44,6 +44,8 @@ if (empty($conf) || !is_object($conf)) {
 }
 
 
+'@phan-var-force CommonObject $object';
+
 print "<!-- BEGIN PHP TEMPLATE fourn/facture/tpl/linkedobjectblock.tpl.php -->\n";
 
 $langs->load("bills");
@@ -51,6 +53,7 @@ $langs->load("bills");
 $total = 0;
 $ilink = 0;
 foreach ($linkedObjectBlock as $key => $objectlink) {
+	'@phan-var-force FactureFournisseur $objectlink';
 	$ilink++;
 	$refSupplierWithThirdparty = $objectlink->ref_supplier ? dolPrintHTML($objectlink->ref_supplier).'<br>' : '';
 
@@ -72,13 +75,9 @@ foreach ($linkedObjectBlock as $key => $objectlink) {
 		<td class="center"><?php echo dol_print_date($objectlink->date, 'day'); ?></td>
 		<td class="right"><?php
 		if ($user->hasRight('fournisseur', 'facture', 'lire')) {
-			$sign = 1;
-			if ($object->type == FactureFournisseur::TYPE_CREDIT_NOTE) {
-				$sign = -1;
-			}
 			if ($objectlink->status != 3) {
 				// If not abandoned
-				$total += $sign * $objectlink->total_ht;
+				$total += $objectlink->total_ht;
 				echo price($objectlink->total_ht);
 			} else {
 				echo '<strike>'.price($objectlink->total_ht).'</strike>';

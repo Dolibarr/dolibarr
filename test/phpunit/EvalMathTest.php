@@ -26,12 +26,14 @@
  *      \remarks    To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/core/class/evalmath.class.php';
+global $conf,$user,$langs,$db,$mysoc;
+if (!defined('NOREQUIREDB')) {
+	define('NOREQUIREDB', '1');
+}
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/core/class/evalmath.class.php';
 
-if (empty($user->id)) {
+if (empty($user->id) && is_object($db)) {
 	print "Load permissions for admin user nb 1\n";
 	$user->fetch(1);
 	$user->loadRights();
@@ -56,19 +58,19 @@ class EvalMathTest extends CommonClassTest
 	{
 		$localobject = new EvalMath();
 		$result = $localobject->evaluate('1+1');
-		$this->assertEquals($result, 2);
+		$this->assertEquals(2, $result);
 		print __METHOD__." result=".$result."\n";
 
 		$result = $localobject->evaluate('10-4/4');
-		$this->assertEquals($result, 9);
+		$this->assertEquals(9, $result);
 		print __METHOD__." result=".$result."\n";
 
 		$result = $localobject->evaluate('3^3');
-		$this->assertEquals($result, 27);
+		$this->assertEquals(27, $result);
 		print __METHOD__." result=".$result."\n";
 
 		$result = $localobject->evaluate('');
-		$this->assertEquals($result, '');
+		$this->assertEquals('', $result);
 		print __METHOD__." result=".$result."\n";
 	}
 }

@@ -148,7 +148,7 @@ if ($context->userIsLog()) {
 	$navUserMenu['user_logout'] = array(
 		'id' => 'user_logout',
 		'rank' => 99999,
-		'url' => $context->getControllerUrl() . 'logout.php',
+		'url' => $context->getControllerUrl() . 'logout.php?token=' . newToken(),
 		'name' => '<img class="top-nav-icon log-out-img" src="'.WebPortalTheme::getIconImagesUrl() . 'logout.svg" title="'.dol_escape_htmltag($langs->trans('Logout')).'"  />',
 	);
 }
@@ -178,7 +178,7 @@ $parameters = array(
 	'maxTopMenu' => & $maxTopMenu
 );
 
-$reshook = $hookmanager->executeHooks('PrintTopMenu', $parameters, $context, $context->action);    // Note that $action and $object may have been modified by hook
+$reshook = $hookmanager->executeHooks('webPortalPrintTopMenu', $parameters, $context, $context->action);    // Note that $action and $object may have been modified by hook
 if ($reshook < 0) {
 	$context->setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
 }

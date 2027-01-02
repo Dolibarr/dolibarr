@@ -75,7 +75,13 @@ llxHeader("", $title, $help_url, '', 0, 0, '', '', '', 'mod-loan page-card_info'
 
 $object = new Loan($db);
 $object->fetch($id);
-$object->info($id);
+if (empty($object->id)) {
+	recordNotFound('', 0);
+}
+$result = $object->info($id);
+if ($result < 0) {
+	setEventMessages($object->error, $object->errors, 'errors');
+}
 
 $head = loan_prepare_head($object);
 
@@ -91,7 +97,7 @@ if (isModEnabled('project')) {
 	$morehtmlref .= '<br>'.$langs->trans('Project').' : ';
 	if (!empty($object->fk_project)) {
 		$proj = new Project($db);
-		$proj->fetch($object->fk_project);
+		$proj->fetch((int) $object->fk_project);
 		$morehtmlref .= ' : '.$proj->getNomUrl(1);
 		if ($proj->title) {
 			$morehtmlref .= ' - '.$proj->title;

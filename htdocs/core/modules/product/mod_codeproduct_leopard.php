@@ -117,7 +117,7 @@ class mod_codeproduct_leopard extends ModeleProductCode
 	public function verif($db, &$code, $product, $type)
 	{
 		$result = 0;
-		$code = strtoupper(trim($code));
+		$code = strtoupper(trim((string) $code));
 
 		if (empty($code) && $this->code_null && !getDolGlobalString('MAIN_COMPANY_CODE_ALWAYS_REQUIRED')) {
 			$result = 0;

@@ -101,8 +101,6 @@ require_once '../main.inc.php';
  * @var Translate $langs
  * @var User $user
  */
-
-require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 
 // Security check
@@ -173,7 +171,7 @@ $resql = $db->query($sql);
 if ($resql) {
 	$obj = $db->fetch_object($resql);
 	if ($obj) {
-		$found = $obj->name;
+		$found = preg_replace('/[\n\r]/', ' ', (string) $obj->name); // Remove CR/LF from name to avoid injection into Asterisk manager commands
 	} else {
 		$found = 'Not found';
 	}

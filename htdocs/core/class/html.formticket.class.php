@@ -1,7 +1,7 @@
 <?php
 /* Copyright (C) 2013-2015  Jean-François FERRY     <hello@librethic.io>
  * Copyright (C) 2016       Christophe Battarel     <christophe@altairis.fr>
- * Copyright (C) 2019-2025  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2019-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2021       Juanjo Menent           <jmenent@2byte.es>
  * Copyright (C) 2021       Alexandre Spangaro      <aspangaro@open-dsi.fr>
  * Copyright (C) 2023-2025  Charlene Benke	        <charlene.r@patas-monkey.com>
@@ -396,7 +396,7 @@ class FormTicket
 
                     	jQuery("#email").change(function() {
                             jQuery("#contact_search_line").show();
-                            jQuery("#contact_search_result").html("'.dol_escape_js($langs->trans('Select2SearchInProgress')).'");
+                            jQuery("#contact_search_result").html(\''.dol_escape_js($langs->trans('Select2SearchInProgress')).'\');
                             jQuery("#contact_id").val("");
                             jQuery("#contact_lastname").val("");
                             jQuery("#contact_firstname").val("");
@@ -404,7 +404,7 @@ class FormTicket
                             jQuery("#contact_phone").val("");
 
                             jQuery.getJSON(
-                                "'.dol_escape_js(dol_buildpath('/public/ticket/ajax/ajax.php', 1)).'",
+                                \''.dol_escape_js(dol_buildpath('/public/ticket/ajax/ajax.php', 1)).'\',
 								{
 									action: "getContacts",
 									token: "'.currentToken().'",
@@ -427,7 +427,7 @@ class FormTicket
 									}
 								}
                             ).fail(function(jqxhr, textStatus, error) {
-    							var error_msg = "'.dol_escape_js($langs->trans('ErrorAjaxRequestFailed')).'"+" ["+textStatus+"] : "+error;
+    							var error_msg = \''.dol_escape_js($langs->trans('ErrorAjaxRequestFailed')).'\'+" ["+textStatus+"] : "+error;
                                 jQuery("#contact_search_result").html("<span class=\"error\">"+error_msg+"</span>");
                             });
                         });
@@ -481,7 +481,7 @@ class FormTicket
 		$this->selectSeveritiesTickets($severity_code, 'severity_code', '', 2, 'ifone', 0, 0, 'minwidth200 maxwidth500');
 		print '</td></tr>';
 
-		if (isModEnabled('knowledgemanagement')) {
+		if (isModEnabled('knowledgemanagement') && ($public || $user->hasRight('knowledgemanagement', 'knowledgerecord', 'read'))) {
 			// KM Articles
 			print '<tr id="KWwithajax" class="hidden"><td></td></tr>';
 			print '<!-- Script to manage change of ticket group -->
@@ -559,7 +559,7 @@ class FormTicket
 		}
 
 		// Message
-		print '<tr><td><label for="message"><span class="fieldrequired">'.$langs->trans("Message").'</span></label></td><td>';
+		print '<tr><td class="tdtop"><label for="message"><span class="fieldrequired">'.$langs->trans("Message").'</span></label></td><td class="tdtop">';
 
 		// If public form, display more information
 		$toolbarname = 'dolibarr_notes';
@@ -570,6 +570,34 @@ class FormTicket
 		include_once DOL_DOCUMENT_ROOT.'/core/class/doleditor.class.php';
 		$uselocalbrowser = false;
 		$ckeditorenabledforticket = (getDolGlobalString('FCKEDITOR_ENABLE_TICKET') >= ($this->ispublic ? 2 : 1));		// 0=no, 1=from backoffice only, 2=from backoffice+public (very dangerous)
+
+		// Add layout and AI tools for message (only for backoffice users)
+		if (!$this->ispublic) {
+			$out = '';
+			require_once DOL_DOCUMENT_ROOT.'/core/class/html.formmail.class.php';
+			$formmail = new FormMail($this->db);
+			require_once DOL_DOCUMENT_ROOT.'/core/class/html.formai.class.php';
+			$formai = new FormAI($this->db);
+
+			$formmail->withfckeditor = $ckeditorenabledforticket ? 1 : 0;
+			//$formmail->withlayout = ($ckeditorenabledforticket) ? 'email' : '';
+			$formmail->withaiprompt = (isModEnabled('ai')) ? 'text' : '';
+
+			$showlinktolayout = ($formmail->withfckeditor && getDolGlobalInt('MAIN_EMAIL_USE_LAYOUT')) ? $formmail->withlayout : '';
+			$showlinktolayoutlabel = $langs->trans("FillMessageWithALayout");
+			$showlinktoai = ($formmail->withaiprompt ? 'textgenerationemail' : '');
+			$showlinktoailabel = $langs->trans("AIEnhancements");
+			$htmlname = 'message';
+
+			$formai->substit = $this->substit;
+
+			// Fill $out
+			$db = $this->db;
+			include DOL_DOCUMENT_ROOT.'/core/tpl/formlayoutai.tpl.php';
+			print $out;
+			print '<br>';
+		}
+
 		if (!$ckeditorenabledforticket) {
 			$msg = dol_string_nohtmltag($msg, 2);
 		}
@@ -580,7 +608,7 @@ class FormTicket
 		// Categories
 		if (isModEnabled('category') && !$public) {
 			// Categories
-			print '<tr><td class="wordbreak"></td><td>';
+			print '<tr><td class="wordbreak">'.$langs->trans("Categories").'</td><td>';
 			print $form->selectCategories(Categorie::TYPE_TICKET, 'categories', $object);
 			print "</td></tr>";
 		}
@@ -604,7 +632,9 @@ class FormTicket
 			}
 
 			$out = '<tr>';
-			$out .= '<td></td>';
+			$out .= '<td>';
+			$out .= $langs->trans("LinkedFiles");
+			$out .='</td>';
 			$out .= '<td>';
 			// TODO Trick to have param removedfile containing nb of image to delete. But this does not works without javascript
 			$out .= '<input type="hidden" class="removedfilehidden" name="removedfile" value="">'."\n";
@@ -631,7 +661,7 @@ class FormTicket
 				if ($maxmin > 0) {
 					$out .= '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 				}
-				$out .= '<input type="file" class="flat" id="addedfile" name="addedfile" value="'.$langs->trans("Upload").'" />';
+				$out .= '<input type="file" class="flat maxwidthinputfileonsmartphone" id="addedfile" name="addedfile" value="'.$langs->trans("Upload").'" />';
 				$out .= ' ';
 				$out .= '<input type="submit" class="button smallpaddingimp reposition" id="addfile" name="addfile" value="'.$langs->trans("MailingAddFile").'" />';
 			}
@@ -675,7 +705,7 @@ class FormTicket
 				print '<tr><td class="titlefield">'.$langs->trans("ThirdParty").'</td><td>';
 				$events = array();
 				$events[] = array('method' => 'getContacts', 'url' => dol_buildpath('/core/ajax/contacts.php', 1), 'htmlname' => 'contactid', 'params' => array('add-customer-contact' => 'disabled'));
-				print img_picto('', 'company', 'class="paddingright"');
+				print img_picto('', 'company', 'class="pictofixedwidth"');
 				print $form->select_company($this->withfromsocid, 'socid', '', 1, 1, 0, $events, 0, 'minwidth200');
 				print '</td></tr>';
 				if (!empty($conf->use_javascript_ajax) && getDolGlobalString('COMPANY_USE_SEARCH_TO_SELECT')) {
@@ -698,12 +728,15 @@ class FormTicket
                             var url = obj.url;
                             var htmlname = obj.htmlname;
                             var showempty = obj.showempty;
+                            // Token required: with MAIN_SECURITY_CSRF_WITH_TOKEN >= 3 (the default), a GET with an "action" parameter is refused without it.
                             $.getJSON(url,
                                     {
                                         action: method,
+                                        token: \''.currentToken().'\',
                                         id: id,
                                         htmlname: htmlname,
-                                        showempty: showempty
+                                        showempty: showempty,
+                                        token: "'.currentToken().'"
                                     },
                                     function(response) {
                                         $.each(obj.params, function(key,action) {
@@ -779,7 +812,7 @@ class FormTicket
 			if (isModEnabled('project') && !$this->ispublic) {
 				$formproject = new FormProjets($this->db);
 				print '<tr><td><label for="project"><span class="">'.$langs->trans("Project").'</span></label></td><td>';
-				print img_picto('', 'project', 'class="pictofixedwidth"').$formproject->select_projects(-1, $projectid, 'projectid', 0, 0, 1, 1, 0, 0, 0, '', 1, 0, 'maxwidth500');
+				print img_picto('', 'project', 'class="pictofixedwidth"').$formproject->select_projects(-1, $projectid, 'projectid', 0, 0, 1, 1, 0, 0, 0, '', 1, 0, 'maxwidth500', '', ($user->socid > 0 ? 'p.fk_soc='.((int) $user->socid) : ''));
 				print '</td></tr>';
 			}
 		}
@@ -1256,7 +1289,7 @@ class FormTicket
 							}
 							$stringtoprint .= '<option '.$iselected.' class="'.$htmlname.'_'.dol_escape_htmltag($fatherid).'_child_'.$levelid.'" value="'.dol_escape_htmltag($groupvalue).'" data-html="'.dol_escape_htmltag($grouplabel).'">'.dol_escape_htmltag($grouplabel).'</option>';
 							if (empty($tabscript[$groupcodefather])) {
-								$tabscript[$groupcodefather] = 'if ($("#'.$htmlname.($levelid > 1 ? '_child_'.($levelid - 1) : '').'").val() == "'.dol_escape_js($groupcodefather).'"){
+								$tabscript[$groupcodefather] = 'if ($("#'.$htmlname.($levelid > 1 ? '_child_'.($levelid - 1) : '').'").val() == \''.dol_escape_js($groupcodefather).'\'){
 									$(".'.$htmlname.'_'.dol_escape_htmltag($fatherid).'_child_'.$levelid.'").show()
 									console.log("We show child tickets of '.$groupcodefather.' group ticket")
 								}else{
@@ -1514,7 +1547,7 @@ class FormTicket
 		// Define output language
 		$outputlangs = $langs;
 		$newlang = '';
-		if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang) && isset($this->param['langsmodels'])) {
+		if (getDolGlobalInt('MAIN_MULTILANGS') && isset($this->param['langsmodels'])) {
 			$newlang = $this->param['langsmodels'];
 		}
 		if (!empty($newlang)) {
@@ -1573,7 +1606,7 @@ class FormTicket
 		// Define output language
 		$outputlangs = $langs;
 		$newlang = '';
-		if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang) && isset($this->param['langsmodels'])) {
+		if (getDolGlobalInt('MAIN_MULTILANGS') && isset($this->param['langsmodels'])) {
 			$newlang = $this->param['langsmodels'];
 		}
 		if (!empty($newlang)) {
@@ -1890,7 +1923,7 @@ class FormTicket
 		}
 		print '<tr class="email_line"><td class="fieldrequired">'.$langs->trans('MailTopic').'</td>';
 		if (empty($topic)) {
-			print '<td><input type="text" class="text minwidth500" name="subject" value="['.getDolGlobalString('MAIN_INFO_SOCIETE_NOM').' - '.$langs->trans("Ticket").' '.$ticketstat->ref.'] '. $ticketstat->subject .'"  spellcheck="false">';
+			print '<td><input type="text" class="text minwidth500" name="subject" value="['.getDolGlobalString('MAIN_INFO_SOCIETE_NOM').' - '.$langs->trans("Ticket").' '.$ticketstat->ref.'] '. dol_escape_htmltag($ticketstat->subject) .'"  spellcheck="false">';
 		} else {
 			print '<td><input type="text" class="text minwidth500" name="subject" value="'.make_substitutions($topic, $this->substit).'" spellcheck="false">';
 		}
@@ -1932,7 +1965,7 @@ class FormTicket
 				//$out .= $langs->trans("NoAttachedFiles").'<br>';
 			}
 			if ($this->withfile == 2) { // Can add other files
-				$out .= '<input type="file" class="flat" id="addedfile" name="addedfile" value="'.$langs->trans("Upload").'" />';
+				$out .= '<input type="file" class="flat maxwidthinputfileonsmartphone" id="addedfile" name="addedfile" value="'.$langs->trans("Upload").'" />';
 				$out .= ' ';
 				$out .= '<input type="submit" class="button smallpaddingimp reposition" id="'.$addfileaction.'" name="'.$addfileaction.'" value="'.$langs->trans("MailingAddFile").'" />';
 			}

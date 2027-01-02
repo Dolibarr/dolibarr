@@ -1,8 +1,9 @@
 <?php
 /* Copyright (C) 2026	Laurent Destailleur		<eldy@users.sourceforge.net>
  * Copyright (C) 2026	Nick Fragoulis
- * Copyright (C) 2026		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026	Jose Martinez			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -47,8 +48,11 @@ require '../../main.inc.php';
  * @var DoliDB $db
  * @var Conf $conf
  * @var User $user
+ * @var string $dolibarr_api_count_always_enabled
  */
 require_once DOL_DOCUMENT_ROOT . '/ai/class/mcp_protocol.class.php';
+require_once DOL_DOCUMENT_ROOT . '/ai/class/mcpauth.class.php';
+require_once DOL_DOCUMENT_ROOT . '/core/lib/api.lib.php';
 
 while (ob_get_level()) {
 	ob_end_clean();
@@ -73,74 +77,56 @@ if (!isModEnabled('ai') || !getDolGlobalString('AI_MCP_ENABLED')) {
 header('Content-Type: application/json');
 header('X-Content-Type-Options: nosniff');
 
-$headers = function_exists('getallheaders') ? getallheaders() : [];
+// Request headers, used by the transport-header validation further down.
+$headers = dolGetRequestHeaders();
 $headers = array_change_key_case($headers, CASE_LOWER);
 
-$authHeader   = $headers['authorization'] ?? '';
-$apiKeyHeader = $headers['x-api-key'] ?? '';
-// Fallback: also accept the key in a query string parameter (?api_key=XXX or ?key=XXX).
-// Required for MCP clients that don't support custom auth headers in their connector UI
-// (e.g. Claude Desktop "Custom Connectors" in beta only exposes OAuth fields).
-// SECURITY NOTE: query-string keys appear in webserver access logs and possibly in Referer
-// headers. Header-based auth (X-API-Key / Authorization) remains preferred and is tried first.
-// Administrators relying on the fallback should restrict access at the webserver level
-// and/or rotate AI_MCP_API_KEY regularly.
-$apiKeyQuery  = $_GET['api_key'] ?? $_GET['key'] ?? '';
-$storedKey    = getDolGlobalString('AI_MCP_API_KEY');
-
-$valid = false;
-
-if (!empty($storedKey)) {
-	// X-API-Key header (preferred)
-	if (!empty($apiKeyHeader)) {
-		$valid = hash_equals($storedKey, $apiKeyHeader);
-	}
-
-	// Authorization: Bearer <token>
-	if (!$valid && !empty($authHeader)) {
-		$matches = array();
-		if (preg_match('/^Bearer\s+(.+)$/i', $authHeader, $matches)) {
-			$token = trim($matches[1]);
-			$valid = hash_equals($storedKey, $token);
-		}
-	}
-
-	// Query-string fallback (last resort for header-less clients)
-	if (!$valid && !empty($apiKeyQuery)) {
-		$valid = hash_equals($storedKey, $apiKeyQuery);
-	}
+// Log the full received request (method, URI, headers and body) into dolibarr_ai.log, with credentials masked
+/* Uncomment for debug only
+$logrequest = $_SERVER['REQUEST_METHOD'].' '.$_SERVER['REQUEST_URI']."\n";
+foreach ($headers as $hkey => $hval) {
+	$logrequest .= $hkey.': '.(string) $hval."\n";
 }
+$logrequest .= "\n".file_get_contents('php://input');
+dol_syslog('[MCP Server] Request received:'."\n".$logrequest, LOG_DEBUG, 0, '_ai');
+*/
 
-if (!$valid) {
-	dol_syslog('[MCP Server] Unauthorized access attempt. IP=' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), LOG_WARNING);
+$mcpAuth = new McpAuth($db);
 
-	http_response_code(401);
+if ($mcpAuth->authenticate() < 0) {
+	if ($mcpAuth->httpcode == 401) {
+		// RFC 6750 section 3: a rejected Bearer request must say what it wanted.
+		header('WWW-Authenticate: ' . $mcpAuth->getWwwAuthenticateHeader());
+	}
+
+	http_response_code($mcpAuth->httpcode);
 	echo json_encode([
 		"jsonrpc" => "2.0",
-		"error" => ["code" => -32000, "message" => "Unauthorized"]
+		"error" => ["code" => -32000, "message" => $mcpAuth->error]
 	]);
 	exit;
 }
 
 
-// Load service user
-$userId = getDolGlobalInt('AI_MCP_USER_ID');
-$serviceUser = new User($db);
+// Determine the user the request runs as. An individual API key names its own
+// owner, already loaded and checked by McpAuth; the shared server key falls
+// back to the AI_MCP_USER_ID service user.
+$serviceUser = $mcpAuth->user;
 
-if ($userId > 0) {
-	$result = $serviceUser->fetch($userId);
+if ($serviceUser === null) {
+	$userId = getDolGlobalInt('AI_MCP_USER_ID');
 
-	if ($result > 0) {
-		$serviceUser->loadRights();
-		// Promote the service user to the global $user so MCP tools that
-		// legitimately rely on the `global $user` pattern (Dolibarr core
-		// convention) see an authenticated user. Without this, there is
-		// no PHP web session in HTTP MCP context and any tool reading
-		// `global $user` would treat the request as unauthenticated even
-		// though authentication via X-API-Key/Bearer succeeded above.
-		global $user;
-		$user = $serviceUser;
-	} else {
+	if ($userId <= 0) {
+		http_response_code(503);
+		echo json_encode([
+			"jsonrpc" => "2.0",
+			"error" => ["code" => -32000, "message" => "MCP Server Misconfigured: authenticate with a user API key, or set AI_MCP_USER_ID for the shared server key"]
+		]);
+		exit;
+	}
+
+	$serviceUser = new User($db);
+	if ($serviceUser->fetch($userId) <= 0) {
 		http_response_code(500);
 		echo json_encode([
 			"jsonrpc" => "2.0",
@@ -148,14 +134,16 @@ if ($userId > 0) {
 		]);
 		exit;
 	}
-} else {
-	http_response_code(503);
-	echo json_encode([
-		"jsonrpc" => "2.0",
-		"error" => ["code" => -32000, "message" => "MCP Server Misconfigured: AI_MCP_USER_ID not set"]
-	]);
-	exit;
+	$serviceUser->loadRights();
 }
+
+// Promote the user to the global $user so MCP tools that legitimately rely on
+// the `global $user` pattern (Dolibarr core convention) see an authenticated
+// user. Without this, there is no PHP web session in HTTP MCP context and any
+// tool reading `global $user` would treat the request as unauthenticated even
+// though authentication succeeded above.
+global $user;
+$user = $serviceUser;
 
 // Load the AI request log helper so we can persist tools/call invocations to
 // llx_ai_request_log (same table the AI Assistant web UI logs to). This gives
@@ -221,6 +209,50 @@ function mcp_log_request(array $req, $resp, float $tStart, string $rawInput): vo
 	);
 }
 
+/**
+ * Tell if a JSON-RPC request is a successful tools/call, to count it into API_COUNT_CALL like a successful REST API call.
+ *
+ * @param array<string,mixed>	$req		The JSON-RPC request
+ * @param ?mixed				$resp		The JSON-RPC response (null for notifications)
+ * @return int<0,1>							1 if the request is a successful tools/call, 0 otherwise
+ */
+function mcp_is_successful_tool_call(array $req, $resp): int
+{
+	if (!isset($req['method']) || $req['method'] !== 'tools/call' || !is_array($resp) || isset($resp['error'])) {
+		return 0;
+	}
+
+	return empty($resp['result']['isError']) ? 1 : 0;
+}
+
+// Count the successful tools/call into the counter of API calls of the user, if this count is enabled
+$mcpcountcalls = (getDolGlobalInt('API_ENABLE_COUNT_CALLS') || !empty($dolibarr_api_count_always_enabled));
+
+// For debug, a plain GET (browser, curl) with debug=1 returns the list of tools. Any other GET gets a 405, as
+// required by the MCP Streamable HTTP spec when no SSE stream is offered.
+$acceptHeader = isset($headers['accept']) ? (string) $headers['accept'] : '';
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && GETPOSTINT('debug') == 1 && strpos($acceptHeader, 'text/event-stream') === false) {
+	$server = new MCPServer($db, $conf, $serviceUser);
+	$response = $server->handleRequest(["jsonrpc" => "2.0", "id" => 1, "method" => "tools/list"]);
+	if ($server->getHttpStatus() !== 200) {
+		http_response_code($server->getHttpStatus());
+	}
+	echo json_encode($response);
+	exit;
+}
+
+// Only POST is supported (no SSE stream on GET): MCP Streamable HTTP spec requires a 405 for other methods.
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+	http_response_code(405);
+	header('Allow: POST');
+	echo json_encode([
+		"jsonrpc" => "2.0",
+		"id" => null,
+		"error" => ["code" => -32000, "message" => "Method Not Allowed: MCP requests must be sent with HTTP POST"]
+	]);
+	exit;
+}
+
 // Request handling
 try {
 	$tStart = microtime(true);
@@ -228,13 +260,13 @@ try {
 	// Basic payload size limit
 	$rawInput = file_get_contents('php://input');
 	if ($rawInput === false || strlen($rawInput) > 1024 * 1024) {
-		throw new Exception("Invalid or too large request");
+		throw new Exception("Invalid or too large request", -32600);
 	}
 
 	$request = json_decode($rawInput, true);
 
 	if (json_last_error() !== JSON_ERROR_NONE) {
-		throw new Exception("Parse Error");
+		throw new Exception("Parse Error", -32700);
 	}
 
 	$server = new MCPServer($db, $conf, $serviceUser);
@@ -253,7 +285,32 @@ try {
 
 		$responses = [];
 
+		// Transport headers describe the HTTP request, not individual batch
+		// items: if a Mcp-* / MCP-Protocol-Version header disagrees with ANY
+		// item, the header lies about the request and the WHOLE batch fails
+		// with a single error and HTTP 400 (review finding on #40356). This
+		// also keeps the rate-limiting contract simple: a proxy trusting the
+		// headers never lets a mismatching batch through as 200.
+		foreach ($request as $precheck) {
+			if (!is_array($precheck)) {
+				continue;
+			}
+			$headerError = $server->validateTransportHeaders($headers, $precheck);
+			if ($headerError !== null || $server->getHttpStatus() !== 200) {
+				http_response_code($server->getHttpStatus());
+				if ($headerError === null) {
+					// The offending item was a notification (no id): the error
+					// response was suppressed per JSON-RPC, but the transport
+					// status must still tell the truth.
+					$headerError = ["jsonrpc" => "2.0", "id" => null, "error" => ["code" => -32020, "message" => "Transport header does not match a batch item"]];
+				}
+				echo json_encode($headerError);
+				exit;
+			}
+		}
+
 		// Answer to all MCP requests following the MCP protocol
+		$nbtoolcalls = 0;
 		foreach ($request as $req) {
 			if (!is_array($req)) {
 				continue;
@@ -268,16 +325,36 @@ try {
 
 			// Log each tools/call separately so the admin log viewer shows them individually.
 			mcp_log_request($req, $res, $reqStart, (string) json_encode($req));
+
+			$nbtoolcalls += mcp_is_successful_tool_call($req, $res);
 		}
 
 		echo json_encode($responses);
+
+		// One update of the counter for the whole batch
+		if ($mcpcountcalls && $nbtoolcalls > 0) {
+			dolIncrementApiCallCount($db, $serviceUser->id, $nbtoolcalls);
+		}
 	} else {
 		// Single request
 		if (!is_array($request)) {
-			throw new Exception("Invalid request format");
+			throw new Exception("Invalid request format", -32600);
 		}
 
-		$response = $server->handleRequest($request);
+		$response = $server->validateTransportHeaders($headers, $request);
+		if ($response === null && $server->getHttpStatus() === 200) {
+			$response = $server->handleRequest($request);
+		}
+
+		if ($server->getHttpStatus() !== 200) {
+			http_response_code($server->getHttpStatus());
+			if ($response === null) {
+				// The offending request was a notification (no id): the error
+				// response body was suppressed per JSON-RPC, but a 400 must
+				// not go out empty - same handling as the batch path.
+				$response = ["jsonrpc" => "2.0", "id" => null, "error" => ["code" => -32020, "message" => "Transport header does not match the request"]];
+			}
+		}
 
 		if ($response !== null) {
 			echo json_encode($response);
@@ -286,6 +363,10 @@ try {
 		// Log this tools/call to llx_ai_request_log (no-op unless AI_LOG_REQUESTS is enabled
 		// and the method is tools/call).
 		mcp_log_request($request, $response, $tStart, $rawInput);
+
+		if ($mcpcountcalls && mcp_is_successful_tool_call($request, $response)) {
+			dolIncrementApiCallCount($db, $serviceUser->id);
+		}
 	}
 } catch (Exception $e) {
 	dol_syslog(
@@ -293,12 +374,16 @@ try {
 		LOG_ERR
 	);
 
+	// Map the exception code to a JSON-RPC error; any other exception is an internal error.
+	$errorMessages = [-32700 => "Parse error", -32600 => "Invalid Request"];
+	$errorCode = isset($errorMessages[$e->getCode()]) ? $e->getCode() : -32603;
+
 	echo json_encode([
 		"jsonrpc" => "2.0",
 		"id" => null,
 		"error" => [
-			"code" => -32700,
-			"message" => "Parse error"
+			"code" => $errorCode,
+			"message" => isset($errorMessages[$errorCode]) ? $errorMessages[$errorCode] : "Internal error"
 		]
 	]);
 }

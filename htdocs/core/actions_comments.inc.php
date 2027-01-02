@@ -24,12 +24,16 @@
  *	\file			htdocs/core/actions_comments.inc.php
  *  \brief			Code for actions on comments pages
  */
+
 /**
  * @var Conf $conf
  * @var DoliDB $db
  * @var Translate $langs
  * @var User $user
  *
+ * @var CommonObject $object
+ * @var int $commentWrite
+ * @var int $commentDelete
  * @var string $contextpage
  * @var ?string $action
  * @var int $withproject
@@ -39,28 +43,36 @@
 
 // Next should be define in the including php source file
 '
+@phan-var-force CommonObject $object
 @phan-var-force ?string $action
 @phan-var-force int $withproject
 @phan-var-force int $idcomment
 @phan-var-force int $id
+@phan-var-force int $commentWrite
+@phan-var-force int $commentDelete
 ';
 
 require_once DOL_DOCUMENT_ROOT.'/core/class/comment.class.php';
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
 $comment = new Comment($db);
+$commentWrite = isset($commentWrite) ? (int) $commentWrite : 0;
+$commentDelete = isset($commentDelete) ? (int) $commentDelete : 0;
 
 /*
  * Actions
  */
 
 if ($action == 'addcomment') {
+	if ($commentWrite <= 0) {
+		accessforbidden();
+	}
 	$description = GETPOST('comment_description', 'restricthtml');
 	if (!empty($description)) {
 		$comment->description = $description;
 		$comment->datec = dol_now();
-		$comment->fk_element = GETPOSTINT('id');
-		$comment->element_type = GETPOST('comment_element_type', 'alpha');
+		$comment->fk_element = $object->id;
+		$comment->element_type = $object->element;
 		$comment->fk_user_author = $user->id;
 		$comment->entity = $conf->entity;
 		if ($comment->create($user) > 0) {
@@ -74,7 +86,14 @@ if ($action == 'addcomment') {
 	}
 }
 if ($action === 'updatecomment') {
+	if ($commentWrite <= 0) {
+		accessforbidden();
+	}
 	if ($comment->fetch($idcomment) >= 0) {
+		// Verify the comment belongs to the current object to prevent IDOR
+		if ($comment->fk_element != $object->id || $comment->element_type != $object->element) {
+			accessforbidden();
+		}
 		$comment->description = GETPOST('comment_description', 'restricthtml');
 		if ($comment->update($user) > 0) {
 			setEventMessages($langs->trans("CommentAdded"), null, 'mesgs');
@@ -87,7 +106,14 @@ if ($action === 'updatecomment') {
 	}
 }
 if ($action == 'deletecomment') {
+	if ($commentDelete <= 0) {
+		accessforbidden();
+	}
 	if ($comment->fetch($idcomment) >= 0) {
+		// Verify the comment belongs to the current object to prevent IDOR
+		if ($comment->fk_element != $object->id || $comment->element_type != $object->element) {
+			accessforbidden();
+		}
 		if ($comment->delete($user) > 0) {
 			setEventMessages($langs->trans("CommentDeleted"), null, 'mesgs');
 			header('Location: '.$varpage.'?id='.$id.($withproject ? '&withproject=1' : ''));

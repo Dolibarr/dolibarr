@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Journaux inaltérables (certifiés)
+BlockedLogCountryChangeNotAllowedFR=En France, vous ne pouvez pas changer le pays de votre société lorsque vous utilisez une version certifiée, une fois que le module des Journaux inaltérables a été utilisé.
+BlockedLogProfID1ChangeNotAllowedFR=En France, il est impossible de modifier le SIREN de votre société lors de l'utilisation d'une version certifiée, une fois le module Journaux Inaltérables activé, car le SIREN sert à masquer la clé de chiffrement des journaux immuables. Vous devez créer une nouvelle instance.
+LNECertifiedVersionFR=La version %s du module Journaux Inaltérables (certifiés) est une version certifiée. Plus d'informations sur https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=The version %s of the module 'Immutable Logs (certified)' is a candidate version to become a LNE certified version. Not yet certified.
+LNECertifiedPOSSystem=LNE Certified POS system
+LNECandidatePOSSystem=POS system candidate for the LNE certification
+InvoiceGeneratedWithLNECertifiedPOSSystem=Facture généré avec un système de point de vente certifié LNE
+InvoiceGeneratedWithLNECandidatePOSSystem=Facture générée avec une version candidate à la certification LNE Loi Finance.
+FailedToGetRemoteObfuscationKeyReTryLater=Failed to get the remote obfuscation key. Maybe the server %s is not reachable. Please retry later.
+CantValidateEndOfChain=La validation de l'intégrité de la fin de chaîne n'est pas possible.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Raison sociale
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=E-mail de l'entreprise
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Pays de l'entreprise
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=ID Prof 1 (SIREN) de l'entreprise
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=ID Prof 1 (SIRET) de l'entreprise
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Adresse entreprise
+BLOCKEDLOGCERT_REGISTRATION_STATE=Département/région
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Code postal de l'entreprise
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Ville de l'entreprise

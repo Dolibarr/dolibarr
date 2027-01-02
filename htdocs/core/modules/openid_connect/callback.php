@@ -1,5 +1,6 @@
 <?php
 /* Copyright (C) 2023   Maximilien Rozniecki    <mrozniecki@easya.solutions>
+ * Copyright (C) 2026		MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -36,7 +37,6 @@ define('NOTOKENRENEWAL', '1');
 define('NOCSRFCHECK', 1);
 
 require '../../../main.inc.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 
 /**
  * @var string $dolibarr_main_url_root
@@ -64,6 +64,14 @@ if ($callbackUrl === '/') {
 	dolSetCookie('DOL_rollback_url_'.dol_getprefix(''), "", time() + 1);
 }
 
+// Remove the parameters of a previous OIDC round trip (openid_mode, tz, dst_*, screen*) from
+// the rollback URL so they are not appended again at each new callback: without this, the
+// URL grows endlessly when the rollback page is itself a login restart (see issue #41532).
+$callbackUrl = preg_replace('/([?&])(?:openid_mode|tz|tz_string|dst_observed|dst_first|dst_second|screenwidth|screenheight)=[^&]*/', '$1', $callbackUrl);
+$callbackUrl = preg_replace('/&{2,}/', '&', $callbackUrl);
+$callbackUrl = preg_replace('/\?&+/', '?', $callbackUrl);
+$callbackUrl = preg_replace('/[?&]+$/', '', $callbackUrl);
+
 // Get OIDC parameters from the provider's redirect (GET) and store in session
 $oidcState = GETPOST('state', 'aZ09');
 $oidcCode = GETPOST('code', 'password');
@@ -86,7 +94,7 @@ $_SESSION['oidc_state'] = $oidcState;
 	$(document).ready(function () {
 		// dst.js has already populated the hidden fields above.
 		// Build a GET redirect URL with openid_mode flag + timezone info.
-		var baseUrl = '<?php echo dol_escape_js($callbackUrl); ?>';
+		var baseUrl = <?php echo "'".dol_escape_js($callbackUrl)."'"; ?>;
 		var sep = baseUrl.indexOf('?') === -1 ? '?' : '&';
 
 		var url = baseUrl + sep + 'openid_mode=true';

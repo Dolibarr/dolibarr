@@ -57,6 +57,9 @@ $block = new BlockedLog($db);
 if ((!$user->admin && !$user->hasRight('blockedlog', 'read')) || empty($conf->blockedlog->enabled)) {
 	accessforbidden();
 }
+if (!empty($user->socid)) {	// External users must not read archived objects of other third parties
+	accessforbidden();
+}
 
 $langs->loadLangs(array("admin", "bills", "blockedlog", "cashdesk", "companies", "compta", "mails", "members", "products"));
 
@@ -94,13 +97,20 @@ $db->close();
  * @param	string	$parentelement	Element type ('facture', 'payment', ...)
  * @return	string					String formatted
  */
-function formatObject($objtoshow, $prefix, $parentelement = '')
+function formatObject($objtoshow, $prefix, $parentelement = '')  // @phan-suppress-current-line PhanRedefineFunction
 {
-	global $db, $langs;
+	global $db, $langs, $mysoc;
 
 	$s = '';
 
 	$newobjtoshow = $objtoshow;
+	$closingterminal = '';
+	if (is_object($newobjtoshow) && isset($newobjtoshow->posnumber)) {
+		$closingterminal = (string) $newobjtoshow->posnumber;
+	} elseif (is_array($newobjtoshow) && isset($newobjtoshow['posnumber'])) {
+		$closingterminal = (string) $newobjtoshow['posnumber'];
+	}
+	$closingterminallabel = ($closingterminal !== '' ? ' - '.$langs->transnoentitiesnoconv('CashControlClosingTerminal').' '.$closingterminal : '');
 
 	$tmpobject = null;
 	$arrayoffields = array();
@@ -169,6 +179,7 @@ function formatObject($objtoshow, $prefix, $parentelement = '')
 		'email' => 'Email',
 		'address' => 'Address',
 		'town' => 'Town',
+		'zip' => 'Zip',
 		'state_code' => 'State',
 		'fk_pays' => 'Country',
 		'fk_typent' => 'CompanyType',
@@ -178,10 +189,11 @@ function formatObject($objtoshow, $prefix, $parentelement = '')
 		'capital' => 'Capital',
 		'fullname' => 'Fullname',
 		'period' => 'Period',
-		'localtax1_assuj' => 'UseLocalTax1',
-		'localtax2_assuj' => 'UseLocalTax2',
-		'localtax1_value' => 'LocalTax1DefaultValue',
-		'localtax2_value' => 'LocalTax2DefaultValue',
+		'tva_assuj' => 'VATIsUsed',
+		'localtax1_assuj' => $langs->transcountry('LocalTax1IsUsed', $mysoc->country_code),
+		'localtax2_assuj' => $langs->transcountry('LocalTax2IsUsed', $mysoc->country_code),
+		'localtax1_value' => 'Localtax1Rate',
+		'localtax2_value' => 'Localtax2Rate',
 		'subprice' => 'UnitPrice',
 		'product_type' => 'ProductType',
 		'product_label' => 'ProductLabel',
@@ -191,14 +203,14 @@ function formatObject($objtoshow, $prefix, $parentelement = '')
 		'status' => 'Status',
 		'cash' => 'PaymentTypeLIQ',
 		'cash_declared' => $langs->transnoentitiesnoconv('PaymentTypeLIQ').' - '.$langs->transnoentitiesnoconv("AmuntCountedByUserShort"),
-		'cash_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeLIQ')),
+		'cash_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeLIQ')).$closingterminallabel,
 		'card' => 'PaymentTypeCB',
 		'card_declared' => $langs->transnoentitiesnoconv('PaymentTypeCB').' - '.$langs->transnoentitiesnoconv("AmuntCountedByUserShort"),
-		'card_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeCB')),
+		'card_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeCB')).$closingterminallabel,
 		'cheque' => 'PaymentTypeCHQ',
 		'cheque_declared' => $langs->transnoentitiesnoconv('PaymentTypeCHQ').' - '.$langs->transnoentitiesnoconv("AmuntCountedByUserShort"),
-		'cheque_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeCHQ')),
-		'lifetime_start' => 'LifetimeStatDate',
+		'cheque_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeCHQ')).$closingterminallabel,
+		'lifetime_start' => $langs->transnoentitiesnoconv('LifetimeStatDate').$closingterminallabel,
 		'total_billed' => 'Turnover',
 		'total_collected' => 'TurnoverCollected',
 		'totallifetime_billed' => $langs->transnoentitiesnoconv('Turnover').' - '.$langs->transnoentitiesnoconv('LifetimeAmountShort'),
@@ -218,7 +230,7 @@ function formatObject($objtoshow, $prefix, $parentelement = '')
 		//var_dump($newobjtoshow);
 		foreach ($newobjtoshow as $key => $val) {
 			if (!is_object($val) && !is_array($val)) {
-				// TODO $val can be '__PHP_Incomplete_Class', the is_object return false
+				// $val can be '__PHP_Incomplete_Class', the is_object return false
 				$s .= '<tr>';
 
 				// Field code

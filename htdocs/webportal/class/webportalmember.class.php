@@ -125,9 +125,9 @@ class WebPortalMember extends Adherent
 		'town' => array('type' => 'varchar(50)', 'label' => 'Town', 'enabled' => 1, 'visible' => 4, 'position' => 85, 'showonheader' => 1,),
 		'state_id' => array('type' => 'integer', 'label' => 'State id', 'enabled' => '!getDolGlobalString("MEMBER_DISABLE_STATE")', 'visible' => -5, 'position' => 90, 'showonheader' => 1,),
 		'country_id' => array('type' => 'integer:Ccountry:core/class/ccountry.class.php', 'label' => 'Country', 'enabled' => 1, 'visible' => 4, 'position' => 95, 'showonheader' => 1, 'nameintable' => 'country'),
-		'phone' => array('type' => 'varchar(30)', 'label' => 'Phone', 'enabled' => 1, 'visible' => 4, 'position' => 115, 'showonheader' => 1,),
-		'phone_perso' => array('type' => 'varchar(30)', 'label' => 'PhonePerso', 'enabled' => 1, 'visible' => 4, 'position' => 120, 'showonheader' => 1,),
-		'phone_mobile' => array('type' => 'varchar(30)', 'label' => 'PhoneMobile', 'enabled' => 1, 'visible' => 4, 'position' => 125, 'showonheader' => 1,),
+		'phone' => array('type' => 'phone', 'label' => 'Phone', 'enabled' => 1, 'visible' => 4, 'position' => 115, 'showonheader' => 1,),
+		'phone_perso' => array('type' => 'phone', 'label' => 'PhonePerso', 'enabled' => 1, 'visible' => 4, 'position' => 120, 'showonheader' => 1,),
+		'phone_mobile' => array('type' => 'phone', 'label' => 'PhoneMobile', 'enabled' => 1, 'visible' => 4, 'position' => 125, 'showonheader' => 1,),
 		'email' => array('type' => 'varchar(255)', 'label' => 'Email', 'enabled' => 1, 'visible' => 4, 'position' => 200, 'showonheader' => 1, 'picto' => 'email'),
 		'url' => array('type' => 'varchar(255)', 'label' => 'Url', 'enabled' => 1, 'visible' => 4, 'position' => 210, 'showonheader' => 1,),
 
@@ -312,7 +312,7 @@ class WebPortalMember extends Adherent
 		$linkstart .= $linkclose . '>';
 		$linkend = '</a>';
 
-		if ($option === 'nolink') {
+		if ($option == 'nolink') {
 			$linkstart = '';
 			$linkend = '';
 		}
@@ -339,7 +339,7 @@ class WebPortalMember extends Adherent
 		}
 		if (($withpictoimg > -2 && $withpictoimg != 2) || $withpictoimg == -4) {
 			if (!getDolGlobalString('MAIN_OPTIMIZEFORTEXTBROWSER')) {
-				$result .= '<span class="nopadding valignmiddle' . ((!isset($this->statut) || $this->statut) ? '' : ' strikefordisabled') .
+				$result .= '<span class="nopadding valignmiddle' . ((!isset($this->status) || $this->status) ? '' : ' strikefordisabled') .
 					($morecss ? ' usertext' . $morecss : '') . '">';
 			}
 			if ($mode == 'login') {
@@ -460,7 +460,7 @@ class WebPortalMember extends Adherent
 					foreach ($arrayoflangcode as $extralangcode) {
 						$s = picto_from_langcode($extralangcode, 'class="pictoforlang paddingright"');
 						// This also call dol_format_address()
-						$coords = $this->getFullAddress(1, ', ', $conf->global->MAIN_SHOW_REGION_IN_STATE_SELECT, $extralangcode);
+						$coords = $this->getFullAddress(1, ', ', getDolGlobalInt('MAIN_SHOW_REGION_IN_STATE_SELECT'), $extralangcode);
 						$htmltext .= $s . dol_print_address($coords, 'address_' . $htmlkey . '_' . $this->id, $this->element, $this->id, 1, ', ');
 					}
 					$out .= $form->textwithpicto('', $htmltext, -1, 'language', 'opacitymedium paddingleft');

@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Immutable Logs (certified)
+BlockedLogCountryChangeNotAllowedFR=في فرنسا، لا يمكنك تغيير بلد الشركة عند استخدام إصدار معتمد بعد بدء استخدام وحدة السجلات غير القابلة للتغيير.
+BlockedLogProfID1ChangeNotAllowedFR=في فرنسا، لا يمكنك تغيير رقم SIREN للشركة عند استخدام إصدار معتمد بعد بدء استخدام وحدة السجلات غير القابلة للتغيير، لأن رقم SIREN يُستخدم في تعمية مفتاح تشفير هذه السجلات. يجب إنشاء تثبيت جديد.
+LNECertifiedVersionFR=The version %s of module 'Immutable Logs (certified)' is a certified version. More information on https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=The version %s of the module 'Immutable Logs (certified)' is a candidate version to become a LNE certified version. Not yet certified.
+LNECertifiedPOSSystem=نظام نقاط بيع معتمد من LNE
+LNECandidatePOSSystem=نظام نقاط بيع مرشح للحصول على اعتماد LNE
+InvoiceGeneratedWithLNECertifiedPOSSystem=فاتورة منشأة بواسطة نظام نقاط بيع معتمد من LNE
+InvoiceGeneratedWithLNECandidatePOSSystem=فاتورة منشأة بواسطة نظام نقاط بيع مرشح لاعتماد LNE
+FailedToGetRemoteObfuscationKeyReTryLater=Failed to get the remote obfuscation key. Maybe the server %s is not reachable. Please retry later.
+CantValidateEndOfChain=لا يمكن التحقق من سلامة نهاية السلسلة.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=اسم الشركة
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=البريد الإلكتروني للشركة
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=بلد الشركة
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=المعرّف المهني الأول للشركة (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=المعرّف المهني الثاني للشركة (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=عنوان الشركة
+BLOCKEDLOGCERT_REGISTRATION_STATE=ولاية الشركة أو مقاطعتها
+BLOCKEDLOGCERT_REGISTRATION_ZIP=الرمز البريدي للشركة
+BLOCKEDLOGCERT_REGISTRATION_TOWN=مدينة الشركة

@@ -56,6 +56,11 @@ class mod_pacific extends ModeleNumRefFicheinter
 	public $nom = 'pacific';
 
 	/**
+	 * @var int		Position
+	 */
+	public $position = 50;
+
+	/**
 	 * @var string model name
 	 */
 	public $name = 'pacific';
@@ -149,11 +154,7 @@ class mod_pacific extends ModeleNumRefFicheinter
 			}
 		}
 
-		//$date=time();
-		$date = '';
-		if (!empty($object->datec)) {
-			$date = $object->datec;
-		}
+		$date = empty($object->datec) ? dol_now() : $object->datec;
 		$yymm = dol_print_date($date, "%y%m");
 
 		if ($max >= (pow(10, 4) - 1)) {

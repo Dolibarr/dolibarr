@@ -153,6 +153,7 @@ if ($action == 'add' && $permissiontoadd) {		// Add recipients
 	$user_contact_query = false;
 
 	$array_query = array();
+	$array_query['type_of_target'] = GETPOSTINT('type_of_target');
 
 	// Get extra fields
 
@@ -227,13 +228,13 @@ if ($action == 'add' && $permissiontoadd) {		// Add recipients
 			}
 		}
 
-		if ($array_query['type_of_target'] == 2 || $array_query['type_of_target'] == 4) {
-			$user_contact_query = true;
-		}
-
 		if (preg_match("/^type_of_target/", $key)) {
 			$array_query[$key] = GETPOSTINT($key);
 		}
+	}
+
+	if ($array_query['type_of_target'] == 2 || $array_query['type_of_target'] == 4) {
+		$user_contact_query = true;
 	}
 
 	// if ($array_query ['type_of_target'] == 1 || $array_query ['type_of_target'] == 3) {
@@ -410,6 +411,7 @@ if ($action == 'deletefilter' && $permissiontoadd) {
 if ($action == 'delete' && $permissiontoadd) {
 	// Ici, rowid indique le destinataire et id le mailing
 	$sql = "DELETE FROM ".MAIN_DB_PREFIX."mailing_cibles WHERE rowid = ".((int) $rowid);
+	$sql .= " AND fk_mailing = ".((int) $object->id);
 	$resql = $db->query($sql);
 	if ($resql) {
 		if (!empty($id)) {
@@ -631,6 +633,39 @@ if ($object->fetch($id) >= 0) {
 		@phan-var-force AdvanceTargetingMailing $advTarget
 		@phan-var-force array<string,string|int|string[]> $array_query
 		';
+
+		// Backfill keys the form below reads unconditionally. $array_query may be a fresh
+		// empty array() (new mailing, no filter yet) or come from json_decode() of a saved
+		// filter that predates one of these fields, either way missing keys must not trigger
+		// "Undefined array key" warnings. += only fills keys not already present.
+		$array_query += array(
+			'type_of_target' => '',
+			'cust_name' => '',
+			'cust_adress' => '',
+			'cust_zip' => '',
+			'cust_city' => '',
+			'cust_state' => array(),
+			'cust_country' => array(),
+			'cust_status' => array(),
+			'cust_mothercompany' => '',
+			'cust_typecust' => array(),
+			'cust_prospect_status' => array(),
+			'cust_comm_status' => array(),
+			'cust_typeent' => array(),
+			'cust_effectif_id' => array(),
+			'cust_saleman' => array(),
+			'cust_language' => array(),
+			'contact_status' => array(),
+			'contact_civility' => '',
+			'contact_lastname' => '',
+			'contact_firstname' => '',
+			'contact_country' => array(),
+			'contact_no_email' => '',
+			'contact_create_st_dt' => '',
+			'contact_create_end_dt' => '',
+			'contact_update_st_dt' => '',
+			'contact_update_end_dt' => '',
+		);
 
 		print '<script>
 			$(document).ready(function() {
@@ -902,6 +937,9 @@ if ($object->fetch($id) >= 0) {
 					if (isset($extrafieldinfo['langfile'][$key])) {
 						$langs->load($extrafieldinfo['langfile'][$key]);
 					}
+					if (!isset($array_query['options_'.$key])) {
+						$array_query['options_'.$key] = '';
+					}
 					print '<tr><td>'.$langs->trans($extrafieldinfo['label'][$key]);
 					if (!empty($array_query['options_'.$key]) || (is_array($array_query['options_'.$key]) && count($array_query['options_'.$key]) > 0)) {
 						print img_picto($langs->trans('AdvTgtUse'), 'tick');
@@ -911,8 +949,8 @@ if ($object->fetch($id) >= 0) {
 						print '<input type="text" name="options_'.$key.'"/></td><td>'."\n";
 						print $form->textwithpicto('', $langs->trans("AdvTgtSearchTextHelp"), 1, 'help');
 					} elseif (($extrafieldinfo['type'][$key] == 'int') || ($extrafieldinfo['type'][$key] == 'double')) {
-						print $langs->trans("AdvTgtMinVal").'<input type="text" name="options'.$key.'_min"/>';
-						print $langs->trans("AdvTgtMaxVal").'<input type="text" name="options'.$key.'_max"/>';
+						print $langs->trans("AdvTgtMinVal").'<input type="text" name="options_'.$key.'_min"/>';
+						print $langs->trans("AdvTgtMaxVal").'<input type="text" name="options_'.$key.'_max"/>';
 						print '</td><td>'."\n";
 						print $form->textwithpicto('', $langs->trans("AdvTgtSearchIntHelp"), 1, 'help');
 					} elseif (($extrafieldinfo['type'][$key] == 'date') || ($extrafieldinfo['type'][$key] == 'datetime')) {
@@ -1097,6 +1135,9 @@ if ($object->fetch($id) >= 0) {
 			}
 			if (!empty($extrafieldinfo['label'])) {
 				foreach ($extrafieldinfo['label'] as $key => $val) {
+					if (!isset($array_query['options_'.$key.'_cnct'])) {
+						$array_query['options_'.$key.'_cnct'] = '';
+					}
 					print '<tr><td>'.$extrafieldinfo['label'][$key];
 					if ($array_query['options_'.$key.'_cnct'] != '' || (is_array($array_query['options_'.$key.'_cnct']) && count($array_query['options_'.$key.'_cnct']) > 0)) {
 						print img_picto($langs->trans('AdvTgtUse'), 'tick');

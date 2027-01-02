@@ -24,10 +24,9 @@
  *      \remarks    To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/compta/localtax/class/localtax.class.php';
+global $conf,$user,$langs,$db,$mysoc;
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/compta/localtax/class/localtax.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -110,6 +109,26 @@ class LocaltaxTest extends CommonClassTest
 		$this->assertEquals('Test Local Tax Payment', $localobject->label, 'Fetched label does not match');
 
 		return $localobject;
+	}
+
+	/**
+	 * testLocaltaxFetchNotFound
+	 *
+	 * @return	void
+	 */
+	public function testLocaltaxFetchNotFound()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Localtax($db);
+		$result = $localobject->fetch(999999999);
+
+		$this->assertSame(0, $result, 'fetch() of a missing id must return 0');
+		$this->assertEmpty($localobject->id);
 	}
 
 	/**

@@ -149,7 +149,7 @@ if (getDolGlobalInt('WEBPORTAL_LOGIN_BY_MODULE') && !empty($conf->modules_parts[
 		"webportal_sessionname" => $sessionname,
 		"webportal_anti_spam_session_key" => $anti_spam_session_key,
 	);
-	$reshook = $hookmanager->executeHooks('beforeLoginAuthentication', $parameters, $context);
+	$reshook = $hookmanager->executeHooks('webPortalBeforeLoginAuthentication', $parameters, $context);
 	if ($reshook < 0) {
 		$error++;
 	} elseif (empty($reshook)) {
@@ -159,7 +159,7 @@ if (getDolGlobalInt('WEBPORTAL_LOGIN_BY_MODULE') && !empty($conf->modules_parts[
 
 		if (!$context->userIsLog()) {
 			// It is not already authenticated and it requests the login / password
-			$langs->loadLangs(array("other", "help", "admin"));
+			$langs->loadLangs(array("other", "admin"));
 
 			$action = GETPOST('action_login', 'alphanohtml');
 
@@ -197,8 +197,11 @@ if (getDolGlobalInt('WEBPORTAL_LOGIN_BY_MODULE') && !empty($conf->modules_parts[
 					$thirdparty_account_id = $context->getThirdPartyAccountFromLogin($login, $password);
 					if ($thirdparty_account_id <= 0) {
 						$error++;
-						dol_syslog($langs->transnoentitiesnoconv('WebPortalErrorFetchThirdPartyAccountFromLogin', $login), LOG_WARNING);
+						dol_syslog($langs->transnoentitiesnoconv('WebPortalErrorFetchThirdPartyAccountFromLogin', str_replace(array("\r", "\n"), '', (string) $login)), LOG_WARNING);
 					} else {
+						if (session_status() === PHP_SESSION_ACTIVE && !session_regenerate_id(true)) {
+							dol_syslog("WebPortal: session id could not be regenerated after login", LOG_WARNING);
+						}
 						$_SESSION["webportal_logged_thirdparty_account_id"] = $thirdparty_account_id;
 						$webportal_logged_thirdparty_account_id = $thirdparty_account_id;
 						$context->controller = 'default';
@@ -209,8 +212,11 @@ if (getDolGlobalInt('WEBPORTAL_LOGIN_BY_MODULE') && !empty($conf->modules_parts[
 					$member_account_id = $context->getMemberAccountFromLogin($login, $password);
 					if ($member_account_id <= 0) {
 						$error++;
-						dol_syslog($langs->transnoentitiesnoconv('WebPortalErrorFetchMemberAccountFromLogin', $login), LOG_WARNING);
+						dol_syslog($langs->transnoentitiesnoconv('WebPortalErrorFetchMemberAccountFromLogin', str_replace(array("\r", "\n"), '', (string) $login)), LOG_WARNING);
 					} else {
+						if (session_status() === PHP_SESSION_ACTIVE && !session_regenerate_id(true)) {
+							dol_syslog("WebPortal: session id could not be regenerated after login", LOG_WARNING);
+						}
 						$_SESSION["webportal_logged_member_account_id"] = $member_account_id;
 						$webportal_logged_member_account_id = $member_account_id;
 						$context->controller = 'default';
@@ -387,7 +393,7 @@ if (getDolGlobalInt('WEBPORTAL_LOGIN_BY_MODULE') && !empty($conf->modules_parts[
 			"webportal_sessionname" => $sessionname,
 			"webportal_anti_spam_session_key" => $anti_spam_session_key,
 		);
-		$reshook = $hookmanager->executeHooks('afterLoginFailed', $parameters, $context);
+		$reshook = $hookmanager->executeHooks('webPortalAfterLoginFailed', $parameters, $context);
 		if ($reshook < 0) {
 			$error++;
 		}
@@ -397,7 +403,7 @@ if (getDolGlobalInt('WEBPORTAL_LOGIN_BY_MODULE') && !empty($conf->modules_parts[
 			"webportal_sessionname" => $sessionname,
 			"webportal_anti_spam_session_key" => $anti_spam_session_key,
 		);
-		$reshook = $hookmanager->executeHooks('afterLogin', $parameters, $context);
+		$reshook = $hookmanager->executeHooks('webPortalAfterLogin', $parameters, $context);
 		if ($reshook < 0) {
 			$error++;
 		}

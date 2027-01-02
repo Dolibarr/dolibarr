@@ -9,6 +9,7 @@
  * Copyright (C) 2021		Antonin MARCHAL		<antonin@letempledujeu.fr>
  * Copyright (C) 2024-2026	MDW					<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025		Josep Lluís Amador	<joseplluis@lliuretic.cat>
+ * Copyright (C) 2026		Open-Dsi			<support@open-dsi.fr>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -36,6 +37,7 @@ require '../../main.inc.php';
  * @var Conf $conf
  * @var DoliDB $db
  * @var HookManager $hookmanager
+ * @var Societe $mysoc
  * @var Translate $langs
  * @var User $user
  */
@@ -56,8 +58,6 @@ if ($user->socid) {
 
 // Initialize a technical object to manage hooks of page. Note that conf->hooks_modules contains an array of hook context
 $hookmanager->initHooks(array('stockreplenishlist'));
-
-$result = restrictedArea($user, 'produit|service');
 
 //checks if a product has been ordered
 
@@ -142,16 +142,27 @@ if ($mode == 'virtual') {
 	$usevirtualstock = 1;
 }
 
-$parameters = array();
-$reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks
-if ($reshook < 0) {
-	setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+$object = new CommandeFournisseur($db);
+
+if (!isModEnabled('stock')) {
+	accessforbidden("Module stock must be enabled to use this feature");
 }
+if (!$user->hasRight('stock', 'read')) {
+	accessforbidden("You need permission to read stock to access this feature");
+}
+
+restrictedArea($user, 'produit|service');
 
 
 /*
  * Actions
  */
+
+$parameters = array();
+$reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks
+if ($reshook < 0) {
+	setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+}
 
 if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')) { // Both test are required to be compatible with all browsers
 	$search_ref = '';
@@ -181,13 +192,46 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 		for ($i = 0; $i < $linecount; $i++) {
 			if (GETPOST('choose'.$i) === 'on' && GETPOSTINT('fourn'.$i) > 0) {
 				//one line
-				$box = $i;
 				$supplierpriceid = GETPOSTINT('fourn'.$i);
 				//get all the parameters needed to create a line
+
 				$qty = GETPOSTFLOAT('tobuy'.$i);
-				$idprod = $productsupplier->get_buyprice($supplierpriceid, $qty);
+				if ($qty) {
+					$box++;	// Number of selected lines with a quantity: the warning "SelectProductWithNotNullQty" is shown when there is none
+				}
+
+				// Resolve the product and the supplier of the selected price line first. Without them,
+				// get_buyprice() falls back to a search with no product and no supplier filter, and can
+				// return a price row of another supplier for another product (see #40182).
+				$tmpprodfourn = new ProductFournisseur($db);
+				$restmpprodfourn = $tmpprodfourn->fetch_product_fournisseur_price($supplierpriceid);
+				if ($restmpprodfourn <= 0) {
+					// Without the product of the line, get_buyprice() could return a price of any product: skip the line.
+					$langs->load('errors');
+					dol_syslog("replenish.php: price line id ".$supplierpriceid." ".($restmpprodfourn < 0 ? "could not be loaded" : "not found")." (line $i, result ".$restmpprodfourn.") ".$tmpprodfourn->error, LOG_ERR);
+					if ($restmpprodfourn < 0) {
+						setEventMessages($tmpprodfourn->error, $tmpprodfourn->errors, 'errors');
+					} else {
+						setEventMessages($langs->trans('ErrorRecordNotFound').' ('.$langs->trans('BuyingPrice').' #'.$supplierpriceid.')', null, 'errors');
+					}
+					$errorQty++;
+					unset($_POST['fourn' . $i]);
+					unset($_POST[$i]);
+					continue;
+				}
+				$idprod = $productsupplier->get_buyprice($supplierpriceid, $qty, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+
 				$res = $productsupplier->fetch($idprod);
-				if ($res && $idprod > 0) {
+				if ($res && $idprod > 0 && ((int) $idprod !== (int) $tmpprodfourn->product_id
+					|| (int) $productsupplier->fourn_socid !== (int) $tmpprodfourn->fourn_id
+					|| ($fk_supplier > 0 && (int) $productsupplier->fourn_socid !== (int) $fk_supplier))) {
+					// Safety net: never let a line be attached to another product or another supplier than the ones of the selected price line,
+					// nor to a supplier different from the one filtered on.
+					$langs->load('errors');
+					dol_syslog("replenish.php: get_buyprice returned fk_product=".$idprod." fourn_socid=".$productsupplier->fourn_socid." instead of expected fk_product=".$tmpprodfourn->product_id." fourn_socid=".$tmpprodfourn->fourn_id." (filter fk_supplier=".$fk_supplier.", line $i, product_fournisseur_price id $supplierpriceid, qty $qty)", LOG_WARNING);
+					setEventMessages($langs->trans('Product').' '.dol_escape_htmltag($tmpprodfourn->product_ref).' : '.$langs->trans('ErrorQtyTooLowForThisSupplier'), null, 'warnings');
+					$errorQty++;
+				} elseif ($res && $idprod > 0) {
 					if ($qty) {
 						//might need some value checks
 						$line = new CommandeFournisseurLigne($db);
@@ -236,6 +280,9 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 						$suppliers[$productsupplier->fourn_socid]['lines'][] = $line;
 					}
 				} elseif ($idprod == -1) {
+					$langs->load('errors');
+					dol_syslog("replenish.php: no price for fk_product=".$tmpprodfourn->product_id." fourn_socid=".$tmpprodfourn->fourn_id." with qty ".$qty." (line $i, product_fournisseur_price id $supplierpriceid)", LOG_WARNING);
+					setEventMessages($langs->trans('Product').' '.dol_escape_htmltag($tmpprodfourn->product_ref).' : '.$langs->trans('ErrorQtyTooLowForThisSupplier'), null, 'warnings');
 					$errorQty++;
 				} else {
 					$error = $db->lasterror();
@@ -269,10 +316,14 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 				$order->fetch($obj->rowid);
 				$order->fetch_thirdparty();
 
+				$result = 0;	// Stays 0 when the supplier has no line, so the test below is not done on an undefined value
 				foreach ($supplier['lines'] as $line) {
 					if (empty($line->remise_percent)) {
 						$line->remise_percent = (float) $order->thirdparty->remise_supplier_percent;
 					}
+					// Local tax rates of the line, as when a line is added from the supplier order card
+					$line->localtax1_tx = get_localtax($line->tva_tx, 1, $mysoc, $order->thirdparty);
+					$line->localtax2_tx = get_localtax($line->tva_tx, 2, $mysoc, $order->thirdparty);
 					$result = $order->addline(
 						$line->desc,
 						$line->subprice,
@@ -295,6 +346,9 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 						$line->fk_unit,
 						$line->multicurrency_subprice
 					);
+					if ($result < 0) {
+						break;
+					}
 				}
 				if ($result < 0) {
 					$fail++;
@@ -317,6 +371,9 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 					if (empty($line->remise_percent)) {
 						$line->remise_percent = (float) $order->thirdparty->remise_supplier_percent;
 					}
+					// Local tax rates of the line, as when a line is added from the supplier order card
+					$line->localtax1_tx = get_localtax($line->tva_tx, 1, $mysoc, $order->thirdparty);
+					$line->localtax2_tx = get_localtax($line->tva_tx, 2, $mysoc, $order->thirdparty);
 					$order->lines[] = $line;
 				}
 				$order->cond_reglement_id = (int) $order->thirdparty->cond_reglement_supplier_id;
@@ -743,6 +800,11 @@ if (!empty($salert)) {
 	$param .= '&salert='.urlencode($salert);
 }
 
+// Add $param from hooks
+$parameters = array();
+$reshook = $hookmanager->executeHooks('printFieldListSearchParam', $parameters, $object, $action);	// Note that $action and $object may have been modified by hook
+$param .= $hookmanager->resPrint;
+
 $stocklabel = $langs->trans('Stock');
 $stocklabelbis = $langs->trans('Stock');
 $stocktooltip = '';
@@ -902,7 +964,8 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 		}
 
 		// Force call prod->load_stats_xxx to choose status to count (otherwise it is loaded by load_stock function)
-		if (isset($draftchecked)) {
+		$result = null;
+		if (!empty($draftchecked)) {
 			$result = $prod->load_stats_commande_fournisseur(0, '0,1,2,3,4');
 		} elseif (!$usevirtualstock) {
 			$result = $prod->load_stats_commande_fournisseur(0, '1,2,3,4');
@@ -935,13 +998,15 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 
 		if (empty($usevirtualstock)) {
 			$stocktobuy = max(max($desiredstock, $alertstock) - $stock - $ordered, 0);
-		} else {
-			$stocktobuy = max(max($desiredstock, $alertstock) - $stock, 0); //ordered is already in $stock in virtual mode
-		}
-		if (empty($usevirtualstock)) {
 			$stocktobuywarehouse = max(max($desiredstockwarehouse, $alertstockwarehouse) - $stockwarehouse - $ordered, 0);
 		} else {
+			$stocktobuy = max(max($desiredstock, $alertstock) - $stock, 0); //ordered is already in $stock in virtual mode
 			$stocktobuywarehouse = max(max($desiredstockwarehouse, $alertstockwarehouse) - $stockwarehouse, 0); //ordered is already in $stock in virtual mode
+		}
+		$tobuy = ((getDolGlobalString('STOCK_ALLOW_ADD_LIMIT_STOCK_BY_WAREHOUSE') && $fk_entrepot > 0) > 0 ? $stocktobuywarehouse : $stocktobuy);
+		$order_zero_message = '';
+		if ($tobuy <= 0) {
+			$order_zero_message = $langs->trans('ReplenishQuantityZeroExplanation');
 		}
 
 		$picto = '';
@@ -957,7 +1022,7 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 			$picto = img_picto($langs->trans("NoPendingReceptionOnSupplierOrder"), 'help');
 		}
 
-		print '<tr class="oddeven">';
+		print '<tr class="oddeven" '.($tobuy <= 0 ? 'title="$order_zero_message"' : '').'>';
 
 		// Select field
 		print '<td><input type="checkbox" class="check" name="choose' . $i . '"></td>';
@@ -966,7 +1031,6 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 
 		print '<td class="tdoverflowmax200" title="' . dol_escape_htmltag($objp->label) . '">';
 		print dol_escape_htmltag($objp->label);
-		print '<input type="hidden" name="desc' . $i . '" value="' . dol_escape_htmltag($objp->description) . '">'; // TODO Remove this and make a fetch to get description when creating order instead of a GETPOST
 		print '</td>';
 
 		if (isModEnabled("service") && $type == 1) {
@@ -1003,8 +1067,10 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 		print '<td class="right"><a href="replenishorders.php?search_product=' . $prod->id . '">' . $ordered . '</a> ' . $picto . '</td>';
 
 		// To order
-		$tobuy = ((getDolGlobalString('STOCK_ALLOW_ADD_LIMIT_STOCK_BY_WAREHOUSE') && $fk_entrepot > 0) > 0 ? $stocktobuywarehouse : $stocktobuy);
-		print '<td class="right"><input type="text" size="4" name="tobuy'.$i.'" value="'.$tobuy.'"></td>';
+		print '<td class="right">';
+		$input_html = '<input type="text" size="4" name="tobuy'.$i.'" value="'.$tobuy.'">';
+		print ($tobuy <= 0) ? $form->textwithpicto($input_html, $order_zero_message, -1) : $input_html;
+		print '</td>';
 
 		// Supplier
 		print '<td class="right">';

@@ -1,6 +1,7 @@
 <?php
 /* Copyright (C) 2017       Laurent Destailleur     <eldy@users.sourceforge.net>
  * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -108,7 +109,7 @@ jQuery(function() {
 	// Initial page load
 	// --------------------------------
 	jQuery(function() {
-		initTooltipDialogs(document.body);
+		initTooltipDialogs(document.body, footerConst.classfortooltiponclicktextWidth);
 	});
 
 	// --------------------------------
@@ -138,12 +139,41 @@ if (!defined('JS_JQUERY_DISABLE_DROPDOWN')) {
                   	  console.log("toggle dropdown dt a");
 
                       //$(this).parent().parent().find(\'dd ul\').slideToggle(\'fast\');
-                      $(".ulselectedfields").removeClass("open");
+                      // Close the other open dropdowns, but not the current one, so a click on its picto can toggle (close) it
+                      $(".ulselectedfields").not($(this).parent().parent().find(\'dd ul\')).removeClass("open");
 					  $(this).parent().parent().find(\'dd ul\').toggleClass("open");
+					  $(this).parent().parent().removeClass(\'dropdownup\');
+					  $(this).parent().parent().find(\'dd ul\').css(\'max-height\', \'\');	// Reset any previous inline cap of the list height
 
 					  if ($(this).parent().parent().find(\'dd ul\').hasClass("open")) {
 					  	  lastopendropdown = $(this).parent().parent().find(\'dd ul\');
 					  	  //console.log(lastopendropdown);
+						// If there is not enough space below the link to show the dropdown list, we open the list above the link
+						var dt = $(this).closest(\'dt\');
+						var ddul = $(this).parent().parent().find(\'dd ul\');
+						var ulheight = ddul.outerHeight();
+						// Find the scroll container of the link (we use the window if there is none)
+						var scrollparent = dt.parents().filter(function () {
+							var overflowy = $(this).css(\'overflow-y\');
+							return (overflowy == \'auto\' || overflowy == \'scroll\') && this.scrollHeight > this.clientHeight;
+						}).first();
+						var visibletop = 0;
+						var visiblebottom = $(window).height();
+						if (scrollparent.length) {
+							var sprect = scrollparent[0].getBoundingClientRect();
+							visibletop = Math.max(sprect.top, 0);
+							visiblebottom = Math.min(sprect.bottom, $(window).height());
+						}
+						var dtrect = dt[0].getBoundingClientRect();
+						var spacebelow = visiblebottom - dtrect.bottom;
+						var spaceabove = dtrect.top - visibletop;
+						if (ulheight > spacebelow && spaceabove > spacebelow) {
+							$(this).parent().parent().addClass(\'dropdownup\');
+							if (ulheight > spaceabove) {
+								ddul.css(\'max-height\', (spaceabove - 4) + \'px\');	// Cap the height so the list is not clipped by the scroll container
+							}
+							console.log("Not enough space below the link (ulheight="+ulheight+", spacebelow="+spacebelow+"), so the dropdown is opened above the link");
+						}
 					  } else {
 						  // We closed the dropdown for hamburger selectfields
 						  if ($("input:hidden[name=formfilteraction]").val() == "listafterchangingselectedfields") {
@@ -154,19 +184,6 @@ if (!defined('JS_JQUERY_DISABLE_DROPDOWN')) {
 					      }
 					  }
 
-                      // Note: Did not find a way to get exact height (value is update at exit) so i calculate a generic from nb of lines
-                      heigthofcontent = 21 * $(this).parent().parent().find(\'dd div ul li\').length;
-                      if (heigthofcontent > 300) heigthofcontent = 300; // limited by max-height on css .dropdown dd ul
-                      posbottom = $(this).parent().parent().find(\'dd\').offset().top + heigthofcontent + 8;
-                      var scrollBottom = $(window).scrollTop() + $(window).height();
-                      diffoutsidebottom = (posbottom - scrollBottom);
-                      console.log("heigthofcontent="+heigthofcontent+", diffoutsidebottom (posbottom="+posbottom+" - scrollBottom="+scrollBottom+") = "+diffoutsidebottom);
-                      if (diffoutsidebottom > 0)
-                      {
-                            pix = "-"+(diffoutsidebottom+8)+"px";
-                            console.log("We reposition top by "+pix);
-                            $(this).parent().parent().find(\'dd\').css("top", pix);
-                      }
                   });
 
                   // Click on a link into the popup "link to" or other dropdown that ask to close drop down on element click, so close dropdown
@@ -174,6 +191,7 @@ if (!defined('JS_JQUERY_DISABLE_DROPDOWN')) {
                       console.log("Link has class dropdowncloseonclick, so we close/hide the popup ul");
                       //$(this).parent().parent().hide();		// $(this).parent().parent() is ul
 					  $(this).parent().parent().removeClass("open");	// $(this).parent().parent() is ul
+					  $(this).closest(\'dl.dropdown\').removeClass(\'dropdownup\');
                   });
 
 				  // Click outside of any dropdown
@@ -183,6 +201,7 @@ if (!defined('JS_JQUERY_DISABLE_DROPDOWN')) {
                           //console.log("close dropdown dd ul - we click outside");
 						  //$(".dropdown dd ul").hide();
 						  $(".dropdown dd ul").removeClass("open");
+						  $(".dropdown").removeClass(\'dropdownup\');
 
 						  if ($("input:hidden[name=formfilteraction]").val() == "listafterchangingselectedfields") {
 							  console.log("resubmit form saved into lastopendropdown after clicking outside of dropdown and having change selectlist from selectlist field of hamburger dropdown");
@@ -222,12 +241,12 @@ print '
         if (page_y == 0) page_y = jQuery("#page_y").text();		/* search in POST parameter that is filed at bottom of page */
         if (page_y > 0) {
 			console.log("page_y found is "+page_y);
-            jQuery("html, body").scrollTop(page_y);
+            jQuery(dolGetMainScrollElement()).scrollTop(page_y);
         }
 
 		/* Set handler to add page_y param on output (click on href links or submit button) */
         jQuery(".reposition").click(function(event) {
-            var page_y = jQuery(document).scrollTop();
+            var page_y = jQuery(dolGetMainScrollElement()).scrollTop();
             if (page_y > 0) {
                 if (this.href) {
 					console.log("We click on tag with .reposition class. this.ref was "+this.href);
@@ -245,8 +264,41 @@ print '
     });
 ' . "\n";
 
+// Code to disable submit buttons once form is submitted
+print "\n/* JS CODE TO DISABLE buttons with class disableonsubmit once form is submitted, to avoid duplicate submissions */\n";
+print '
+    jQuery(document).ready(function() {
+        jQuery(document).on("submit", "form", function(event) {
+            if (event.isDefaultPrevented() || (this.target && this.target != "_self")) {
+                return;
+            }
+            var $buttons = jQuery(this).find(".disableonsubmit");
+            if ($buttons.length == 0) {
+                return;
+            }
+            /* Flag is set synchronously, so a second very fast click is blocked even before buttons are disabled */
+            if (jQuery(this).data("dolsubmitted")) {
+                console.log("Form already submitted, we discard this new submission");
+                event.preventDefault();
+                return;
+            }
+            jQuery(this).data("dolsubmitted", true);
+            /* Disable after a timeout so the clicked button is still included into the submitted data */
+            setTimeout(function() { $buttons.prop("disabled", true); }, 0);
+        });
+        /* Enable buttons again if page is restored from browser cache (back button) */
+        jQuery(window).on("pageshow", function(event) {
+            if (event.originalEvent && event.originalEvent.persisted) {
+                jQuery("form").removeData("dolsubmitted");
+                jQuery(".disableonsubmit").prop("disabled", false);
+            }
+        });
+    });
+' . "\n";
+
 // Code to manage Copy To Clipboard click
 print "\n/* JS CODE TO ENABLE ClipBoard copy paste */\n";
+// Suppress because dol_escape_js is wrapped in '' @phan-suppress-next-line FunctionMissingSingleQuoteWrapping
 print '
 	jQuery(document).ready(function() {
 				jQuery(\'.clipboardCPShowOnHover\').hover(
@@ -301,9 +353,9 @@ print '
 					if (succeed) {
 						$(this).parent().children(".clipboardCPButton").hide();
 						$(this).parent().children(".clipboardCPTick").css("display", "inline-block");	/* better than .show() because the show set the display to "inline" */
-						//lastchild.innerHTML = \'<div class="clipboardCPTextDivInside opacitymedium">'.dol_escape_js($langs->trans('CopiedToClipboard')).'</div>\';
+						//lastchild.innerHTML = \'<div class="clipboardCPTextDivInside opacitymedium">'.dolPrintHTML($langs->trans('CopiedToClipboard')).'</div>\';
 					} else {
-						lastchild.innerHTML = \'<div class="clipboardCPTextDivInside opacitymedium">'.dol_escape_js($langs->trans('Error')).'</div>\';
+						lastchild.innerHTML = \'<div class="clipboardCPTextDivInside opacitymedium">'.dolPrintHTML($langs->trans('Error')).'</div>\';
 					}
 					setTimeout(() => { lastchild.innerHTML = tmp; lastparent.children(".clipboardCPTick").hide(); }, 2000);
 				});

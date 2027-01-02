@@ -176,6 +176,11 @@ class Context
 	 */
 	public $theme;
 
+	/**
+	 * @var ?bool Set to true (by a hook for example) to hide the menus
+	 */
+	public $doNotDisplayMenu;
+
 
 	/**
 	 * Constructor
@@ -297,7 +302,7 @@ class Context
 		$fileName = basename($path);
 		$needle = '.controller.class.php';
 		$length = strlen($needle);
-		$isControllerFile = $length > 0 ? substr($fileName, -$length) === $needle : true;
+		$isControllerFile = $length > 0 ? dol_substr($fileName, -$length) === $needle : true;
 		if (!$isControllerFile) {
 			$this->setError('Error: controller definition ' . $fileName);
 			return false;
@@ -725,7 +730,8 @@ class Context
 		$sql .= " AND sa.status = 1";
 		$sql .= " AND sa.entity IN (" . getEntity('societe') . ")";
 
-		dol_syslog(__METHOD__ . ' Try to find the third-party account id for login"' . $login . '" and site="dolibarr_portal"', LOG_DEBUG);
+		$safeLogin = str_replace(array("\r", "\n"), '', (string) $login);
+		dol_syslog(__METHOD__ . ' Try to find the third-party account id for login"' . $safeLogin . '" and site="dolibarr_portal"', LOG_DEBUG);
 		$result = $this->db->query($sql);
 		if ($result) {
 			if ($this->db->num_rows($result) == 1) {
@@ -743,13 +749,14 @@ class Context
 					if ($passok) {
 						$id = $obj->id;
 					} else {
-						dol_syslog(__METHOD__ .' Authentication KO bad password for ' . $login . ', cryptType=auto', LOG_NOTICE);
+						dol_syslog(__METHOD__ .' Authentication KO bad password for ' . $safeLogin . ', cryptType=auto', LOG_NOTICE);
 						sleep(1); // Brut force protection. Must be same delay when login is not valid
 						return -3;
 					}
 				}
 			} else {
-				dol_syslog(__METHOD__ . ' Many third-party account found for login"' . $login . '" and site="dolibarr_portal"', LOG_ERR);
+				dol_syslog(__METHOD__ . ' Many third-party account found for login"' . $safeLogin . '" and site="dolibarr_portal"', LOG_ERR);
+				sleep(1); // Brut force protection. Must be same delay when password is not valid
 				return -2;
 			}
 		} else {
@@ -777,7 +784,8 @@ class Context
 		$sql .= " AND a.statut = 1";
 		$sql .= " AND a.entity IN (" . getEntity('member') . ")";
 
-		dol_syslog(__METHOD__ . ' Try to find the member account id for login"' . $login . '"', LOG_DEBUG);
+		$safeLogin = str_replace(array("\r", "\n"), '', (string) $login);
+		dol_syslog(__METHOD__ . ' Try to find the member account id for login"' . $safeLogin . '"', LOG_DEBUG);
 		$result = $this->db->query($sql);
 		if ($result) {
 			if ($this->db->num_rows($result) == 1) {
@@ -795,13 +803,14 @@ class Context
 					if ($passok) {
 						$id = $obj->id;
 					} else {
-						dol_syslog(__METHOD__ .' Authentication KO bad password for ' . $login . ', cryptType=auto', LOG_NOTICE);
+						dol_syslog(__METHOD__ .' Authentication KO bad password for ' . $safeLogin . ', cryptType=auto', LOG_NOTICE);
 						sleep(1); // Brut force protection. Must be same delay when login is not valid
 						return -3;
 					}
 				}
 			} else {
-				dol_syslog(__METHOD__ . ' Many member account found for login"' . $login . '"', LOG_ERR);
+				dol_syslog(__METHOD__ . ' Many member account found for login"' . $safeLogin . '"', LOG_ERR);
+				sleep(1); // Brut force protection. Must be same delay when password is not valid
 				return -2;
 			}
 		} else {

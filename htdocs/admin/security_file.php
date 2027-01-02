@@ -109,7 +109,9 @@ if ($action == 'updateform') {
 
 		$res8 = dolibarr_set_const($db, "MAIN_SECURITY_MAXFILESIZE_DOWNLOADED", GETPOST('MAIN_SECURITY_MAXFILESIZE_DOWNLOADED', 'alpha'), 'chaine', 0, '', $conf->entity);
 
-		if ($res3 && $res4 && $res5 && $res6 && $res7 && $res8) {
+		$res9 = dolibarr_set_const($db, "MAIN_DOCUMENT_KEEP_VERSIONS", max(0, GETPOSTINT('MAIN_DOCUMENT_KEEP_VERSIONS')), 'chaine', 0, '', $conf->entity);
+
+		if ($res3 && $res4 && $res5 && $res6 && $res7 && $res8 && $res9) {
 			setEventMessages($langs->trans("RecordModifiedSuccessfully"), null, 'mesgs');
 		}
 	}
@@ -187,9 +189,26 @@ print '</tr>';
 
 print '<tr class="oddeven">';
 print '<td>'.$langs->trans("MaxSizeForUploadedFiles").'.';
-$max = @ini_get('upload_max_filesize');
+$max = @ini_get('upload_max_filesize'); // In unknown
+if (preg_match('/k$/i', $max)) {
+	$max = preg_replace('/k$/i', '', $max);
+	$max *= 1;
+}
+if (preg_match('/m$/i', $max)) {
+	$max = preg_replace('/m$/i', '', $max);
+	$max *= 1024;
+}
+if (preg_match('/g$/i', $max)) {
+	$max = preg_replace('/g$/i', '', $max);
+	$max *= 1024 * 1024;
+}
+if (preg_match('/t$/i', $max)) {
+	$max = preg_replace('/t$/i', '', $max);
+	$max *= 1024 * 1024 * 1024;
+}
+// Now $max is in Kb
 if (!empty($max)) {
-	print '<br><span class="opacitymedium">'.$langs->trans("MustBeLowerThanPHPLimit", ((int) $max) * 1024, $langs->trans("Kb")).'.</span>';
+	print '<br><span class="opacitymedium">'.$langs->trans("MustBeLowerThanPHPLimit", (int) $max, $langs->trans("Kb")).'.</span>';
 } else {
 	print ' '.$langs->trans("NoMaxSizeByPHPLimit").'.';
 }
@@ -215,6 +234,16 @@ print '</td>';
 print '<td>';
 print '<input type="text" name="MAIN_FILE_EXTENSION_UPLOAD_RESTRICTION" class="minwidth500imp" spellcheck="false" value="'.getDolGlobalString('MAIN_FILE_EXTENSION_UPLOAD_RESTRICTION', implode(',', getExecutableContent())).'">';
 print "</td>";
+print '</tr>';
+
+// Previous versions kept when a file is replaced by an upload
+print '<tr class="oddeven">';
+print '<td>'.$langs->trans("DocumentKeepVersions").'<br>';
+print '<span class="opacitymedium">'.$langs->trans("DocumentKeepVersionsDesc", $langs->transnoentitiesnoconv("OverwriteIfExists")).'</span>';
+print '</td>';
+print '<td class="nowrap">';
+print '<input class="flat width75 right" name="MAIN_DOCUMENT_KEEP_VERSIONS" type="number" min="0" spellcheck="false" value="'.getDolGlobalInt('MAIN_DOCUMENT_KEEP_VERSIONS').'">';
+print '</td>';
 print '</tr>';
 
 
@@ -249,7 +278,7 @@ if (getDolGlobalString('MAIN_ANTIVIRUS_UPLOAD_ON')) {
 	// Check that command is inside safe_mode
 	if (ini_get('safe_mode') && getDolGlobalString('MAIN_ANTIVIRUS_COMMAND')) {
 		$langs->load("errors");
-		$basedir = preg_replace('/"/', '', dirname($conf->global->MAIN_ANTIVIRUS_COMMAND));
+		$basedir = preg_replace('/"/', '', dirname(getDolGlobalString('MAIN_ANTIVIRUS_COMMAND')));
 		$listdir = explode(';', ini_get('safe_mode_exec_dir'));
 		if (!in_array($basedir, $listdir)) {
 			print img_warning($langs->trans('WarningSafeModeOnCheckExecDir'));

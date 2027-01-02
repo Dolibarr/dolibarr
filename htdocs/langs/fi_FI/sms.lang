@@ -2,7 +2,7 @@
 Sms=Tekstiviesti
 SmsSetup=SMS-asetukset
 SmsDesc=Tällä sivulla voit määrittää SMS-ominaisuuksien yleiset asetukset
-SmsCard=SMS Card
+SmsCard=Tekstiviestin tiedot
 AllSms=Kaikki tekstiviestikampanjat
 SmsTargets=Tavoitteet
 SmsRecipients=Tavoitteet
@@ -20,7 +20,7 @@ EditSms=Muokkaa tekstiviestejä
 ResetSms=Uusi lähetys
 DeleteSms=Poista tekstiviestikampanja
 DeleteASms=Poista tekstiviestikampanja
-PreviewSms=Edellinen tekstiviesti
+PreviewSms=Tekstiviestin esikatselu
 PrepareSms=Valmistele tekstiviesti
 CreateSms=luo SMS
 SmsResult=SMS-lähetyksen tulos

@@ -7,7 +7,7 @@
  * Copyright (C) 2016      	Marcos García        	<marcosgdf@gmail.com>
  * Copyright (C) 2018      	Andreu Bisquerra		<jove@bisquerra.com>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2024-2025  Frédéric France			<frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France			<frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -90,6 +90,13 @@ if (isModEnabled('takepos')) {
 }
 // TODO Add hook here to allow other POS to add themself
 
+$blockedlogtable = '';
+if (isModEnabled('blockedlogcert')) {
+	$blockedlogtable = 'blockedlogcert';
+} elseif (isModEnabled('blockedlog')) {
+	$blockedlogtable = 'blockedlog';
+}
+
 $object = new CashControl($db);
 $extrafields = new ExtraFields($db);
 
@@ -129,42 +136,25 @@ $dateend = null;
 $syear = (GETPOSTISSET('closeyear') ? GETPOSTINT('closeyear') : dol_print_date($now, "%Y", 'tzuserrel'));
 $smonth = (GETPOSTISSET('closemonth') ? GETPOSTINT('closemonth') : dol_print_date($now, "%m", 'tzuserrel'));
 $sday = (GETPOSTISSET('closeday') ? GETPOSTINT('closeday') : dol_print_date($now, "%d", 'tzuserrel'));
-// TODO Add a global option to define the end hours when doing a cash control
-$shour = 0;
-$smin = 0;
-$ssec = 0;
+// Offset in seconds of the local time of the point of sale ahead of the time of the server. Used to define the start and end of a new period.
+$tzoffset = (int) round((float) getDolGlobalString('TAKEPOS_CASHCONTROL_TZ_OFFSET', '0') * 3600);
 
 if ($object->id > 0) {
-	// When object is known, we must define first the end date (stored in database with different components) and deduct the start date
-	if (empty($object->day_close) && !empty($object->month_close)) {		// Full day
-		$dateend = dol_mktime((int) $object->hour_close, (int) $object->min_close, (int) $object->sec_close, $object->month_close, 1, $object->year_close, 'gmt');
-		$dateend = dol_time_plus_duree($dateend, +1, 'm', 0);
-		$dateend = dol_time_plus_duree($dateend, -1, 'd', 0);
-
-		$datestart = dol_time_plus_duree($dateend, -1, 'm', 0);
-	} elseif (empty($object->day_close) && empty($object->month_close)) {	// Full year
-		$dateend = dol_mktime((int) $object->hour_close, (int) $object->min_close, (int) $object->sec_close, 12, 31, $object->year_close, 'gmt');
-		$datestart = dol_time_plus_duree($dateend, -1, 'y', 0);
-	} else {
-		$dateend = dol_mktime((int) $object->hour_close, (int) $object->min_close, (int) $object->sec_close, $object->month_close, $object->day_close, $object->year_close, 'gmt');
-		$datestart = dol_time_plus_duree($dateend, -1, 'd', 0);
-	}
-	$datestart += 1;	// Add 1 second
+	// When object is known, the period is deduced from the end date stored in UTC in the 6 components year, month, day, hour, min and sec
+	$tmparray = $object->getPeriodStartAndEnd();
+	$datestart = $tmparray[0];
+	$dateend = $tmparray[1];
 } else {
-	if ($syear && !$smonth) {
-		$datestart = dol_get_first_day($syear, 1, 'tzuserrel');
-		$dateend = dol_get_last_day($syear, 12, 'tzuserrel');
-	} elseif ($syear && $smonth && !$sday) {
-		$datestart = dol_get_first_day($syear, $smonth, 'tzuserrel');
-		$dateend = dol_get_last_day($syear, $smonth, 'tzuserrel');
-	} elseif ($syear && $smonth && $sday) {
-		$datestart = dol_mktime($shour, $smin, $ssec, $smonth, $sday, $syear, 'tzuserrel');
-		$dateend = dol_mktime(23, 59, 59, $smonth, $sday, $syear, 'tzuserrel');
+	if ($syear) {
+		// The period is defined in the time zone of the server, shifted by the offset of the point of sale
+		$tmparray = CashControl::getPeriodDates((int) $syear, (int) $smonth, (int) $sday, $tzoffset);
+		$datestart = $tmparray[0];
+		$dateend = $tmparray[1];
 	} else {
 		setEventMessages($langs->trans('YearNotDefined'), null, 'errors');
 	}
 }
-$sqlfilteronopdate .= " AND dateo < '".$db->idate((int) $datestart)."'";
+$sqlfilteronopdate .= " AND dateo < '".$db->idate((int) $datestart, 'tzserver')."'";		// Date in llx_bank, so in the time zone of the server
 //var_dump(dol_print_date($datestart, 'dayhour', 'gmt'), dol_print_date($dateend, 'dayhour', 'gmt'));
 
 
@@ -233,8 +223,8 @@ if ($action == "start" && $permissiontoadd) {
 		$action = 'create';
 		$error++;
 	}
-	if (GETPOST('posnumber', 'alpha') == '') {
-		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("CashDesk")), null, 'errors');
+	if (GETPOSTINT('posnumber') <= 0) {
+		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Terminal")), null, 'warnings');
 		$action = 'create';
 		$error++;
 	}
@@ -255,9 +245,9 @@ if ($action == "start" && $permissiontoadd) {
 
 	if (!$error) {
 		if (GETPOSTINT('closeday')) {
-			$dateclosegmt = dol_mktime(GETPOSTISSET('closehour') ? GETPOSTINT('closehour') : 23, GETPOSTISSET('closemin') ? GETPOSTINT('closemin') : 59, GETPOSTISSET('closesec') ? GETPOSTINT('closesec') : 59, GETPOSTINT('closemonth') ? GETPOSTINT('closemonth') : 12, GETPOSTINT('closeday'), GETPOSTINT('closeyear'), 'tzuserrel');
+			$dateclosegmt = dol_mktime(GETPOSTISSET('closehour') ? GETPOSTINT('closehour') : 23, GETPOSTISSET('closemin') ? GETPOSTINT('closemin') : 59, GETPOSTISSET('closesec') ? GETPOSTINT('closesec') : 59, GETPOSTINT('closemonth') ? GETPOSTINT('closemonth') : 12, GETPOSTINT('closeday'), GETPOSTINT('closeyear'), 'gmt');
 		} else {
-			$dateclosegmt = dol_mktime(GETPOSTISSET('closehour') ? GETPOSTINT('closehour') : 23, GETPOSTISSET('closemin') ? GETPOSTINT('closemin') : 59, GETPOSTISSET('closesec') ? GETPOSTINT('closesec') : 59, GETPOSTINT('closemonth') ? GETPOSTINT('closemonth') : 12, 15, GETPOSTINT('closeyear'), 'tzuserrel');
+			$dateclosegmt = dol_mktime(GETPOSTISSET('closehour') ? GETPOSTINT('closehour') : 23, GETPOSTISSET('closemin') ? GETPOSTINT('closemin') : 59, GETPOSTISSET('closesec') ? GETPOSTINT('closesec') : 59, GETPOSTINT('closemonth') ? GETPOSTINT('closemonth') : 12, 15, GETPOSTINT('closeyear'), 'gmt');
 		}
 		dol_syslog('The closing date will be '.dol_print_date($dateclosegmt, 'standard', 'gmt').' UTC');
 
@@ -270,6 +260,15 @@ if ($action == "start" && $permissiontoadd) {
 		$object->hour_close = $tmparray['hours'];
 		$object->min_close = $tmparray['minutes'];
 		$object->sec_close = $tmparray['seconds'];
+		if (!GETPOSTISSET('closehour')) {
+			// By default, the period ends at $dateend (end of the day of the server, shifted by the offset of the point of sale).
+			// It is stored relatively to 00:00:00 UTC of the last day of the period, so the hour may be < 0 or > 23.
+			$secondsfromlastday = (int) $dateend - CashControl::getLastDayOfPeriod((int) $object->year_close, (int) $object->month_close, (int) $object->day_close);
+			$object->hour_close = (int) floor($secondsfromlastday / 3600);
+			$object->min_close = (int) floor(($secondsfromlastday - $object->hour_close * 3600) / 60);
+			$object->sec_close = $secondsfromlastday - $object->hour_close * 3600 - $object->min_close * 60;
+			dol_syslog('The closing date with the offset of the point of sale will be '.dol_print_date((int) $dateend, 'standard', 'gmt').' UTC');
+		}
 
 		$object->opening = (float) price2num(GETPOST('opening', 'alpha'));
 		$object->posmodule = GETPOST('posmodule', 'alpha');
@@ -317,19 +316,22 @@ if ($action == "valid" && $permissiontoadd) {	// validate = close
 
 	//$dates = $datestart;
 	$datee = $dateend;
+
 	$datefilter = 'p.datep';
+	$datefiltertz = 'tzserver';		// Dates of llx_paiement are stored in the time zone of the server
 	$modulesourcefilter = 'f.module_source';
 	$amountfield = 'pf.amount';
 	$possource = 'f.pos_source';
 	$fieldentity = 'p.entity';
-	$joinleft = 'LEFT ';
-	if (isALNERunningVersion() && $mysoc->country_code == 'FR') {
-		$datefilter = 'bl.date_creation';	// By using this as a filter, it is like the LEFT JOIN is an INNER JOIN
+	$paymenttypefield = 'cp.code';
+	if ($blockedlogtable) {
+		$datefilter = 'bl.date_creation';
+		$datefiltertz = 'gmt';
 		$modulesourcefilter = 'bl.module_source';
 		$amountfield = 'bl.amounts';
 		$possource = 'bl.pos_source';
 		$fieldentity = 'bl.entity';
-		$joinleft = '';
+		$paymenttypefield = 'bl.type_code';
 	}
 
 	$lifetimeamount = array();
@@ -345,26 +347,30 @@ if ($action == "valid" && $permissiontoadd) {	// validate = close
 		$sql .= " b.fk_account as bankid,";
 		$sql .= " bl.signature"; */
 		$sql = "SELECT SUM(".$db->sanitize($amountfield).") as total, COUNT(*) as nb";
-		$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f,";
-		$sql .= " ".MAIN_DB_PREFIX."paiement as p";
-		$sql .= " ".$db->sanitize($joinleft)." JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.action = 'PAYMENT_CUSTOMER_CREATE'";
-		$sql .= " AND bl.element = 'payment' AND bl.fk_object = p.rowid AND bl.entity = ".((int) $conf->entity).",";
-		$sql .= " ".MAIN_DB_PREFIX."c_paiement as cp";
-		$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement AND cp.id = p.fk_paiement";
+		if ($blockedlogtable) {
+			$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($blockedlogtable)." as bl";
+			$sql .= " WHERE bl.action = 'PAYMENT_CUSTOMER_CREATE'";
+			$sql .= " AND bl.element = 'payment'";
+		} else {
+			$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f,";
+			$sql .= " ".MAIN_DB_PREFIX."paiement as p, ".MAIN_DB_PREFIX."c_paiement as cp";
+			$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement AND cp.id = p.fk_paiement";
+		}
 		$sql .= " AND ".$db->sanitize($modulesourcefilter)." = '".$db->escape($posmodule)."'";
 		$sql .= " AND ".$db->sanitize($possource)." = '".$db->escape($terminalid)."'";
 		$sql .= " AND ".$db->sanitize($fieldentity)." = ".((int) $conf->entity); // Never share entities for features related to accountancy
-		$sql .= " AND ".$db->sanitize($datefilter)." <= '".$db->idate((int) $datee)."'";
+		$sql .= " AND ".$db->sanitize($datefilter)." <= '".$db->idate((int) $datee, $datefiltertz)."'";
 		if ($key == 'cash') {
-			$sql .= " AND cp.code = 'LIQ'";
+			$paymentcode = 'LIQ';
 		} elseif ($key == 'cheque') {
-			$sql .= " AND cp.code = 'CHQ'";
+			$paymentcode = 'CHQ';
 		} elseif ($key == 'card') {
-			$sql .= " AND cp.code = 'CB'";
+			$paymentcode = 'CB';
 		} else {
 			dol_print_error(null, 'Value for key = '.$key.' not supported');
 			exit;
 		}
+		$sql .= " AND ".$db->sanitize($paymenttypefield)." = '".$db->escape($paymentcode)."'";
 		//print $sql."<br>\n";
 
 		$resql = $db->query($sql);
@@ -392,21 +398,41 @@ if ($action == "valid" && $permissiontoadd) {	// validate = close
 
 
 	// Get the date of first record for the lifetime calculation
-	$sql = "SELECT action, module_source, object_format, date_creation";
-	$sql .= " FROM ".MAIN_DB_PREFIX."blockedlog";
-	$sql .= " WHERE entity = ".((int) $conf->entity);
-	$sql .= " AND action IN ('PAYMENT_CUSTOMER_CREATE')";	// Only this event
-	$sql .= " AND module_source = '".$db->escape($posmodule)."'";
-	//$sql .= " AND pos_source = '".$db->escape($terminalid)."'";
-	$sql .= $db->order("date_creation", "ASC");
-	$sql .= $db->plimit(1);
-
 	$firstrecorddate = 0;
-	$resql = $db->query($sql);
-	if ($resql) {
-		$obj = $db->fetch_object($resql);
-		if ($obj) {
-			$firstrecorddate = $db->jdate($obj->date_creation);
+	if ($blockedlogtable) {
+		$sql = "SELECT action, module_source, object_format, date_creation";
+		$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($blockedlogtable);
+		$sql .= " WHERE entity = ".((int) $conf->entity);
+		$sql .= " AND action IN ('PAYMENT_CUSTOMER_CREATE')";	// Only this event
+		$sql .= " AND module_source = '".$db->escape($posmodule)."'";
+		//$sql .= " AND pos_source = '".$db->escape($terminalid)."'";
+		$sql .= " AND pos_source = '".$db->escape($terminalid)."'";
+		$sql .= $db->order("date_creation", "ASC");
+		$sql .= $db->plimit(1);
+
+		$resql = $db->query($sql);
+		if ($resql) {
+			$obj = $db->fetch_object($resql);
+			if ($obj) {
+				// Dates of llx_blockedlog are stored in UTC, except for the old format V1 that used the time zone of the server
+				$firstrecorddate = $db->jdate($obj->date_creation, ((empty($obj->object_format) || $obj->object_format == 'V1') ? 'tzserver' : 'gmt'));
+			}
+		}
+	} else {
+		$sql = "SELECT MIN(p.datep) as date_creation";
+		$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f, ".MAIN_DB_PREFIX."paiement as p";
+		$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement";
+		$sql .= " AND f.module_source = '".$db->escape($posmodule)."'";
+		$sql .= " AND f.pos_source = '".$db->escape($terminalid)."'";
+		$sql .= " AND p.entity = ".((int) $conf->entity);
+
+		$resql = $db->query($sql);
+		if ($resql) {
+			$obj = $db->fetch_object($resql);
+			if ($obj && $obj->date_creation) {
+				// Dates of llx_paiement are stored in the time zone of the server
+				$firstrecorddate = $db->jdate($obj->date_creation, 'tzserver');
+			}
 		}
 	}
 	if ($firstrecorddate) {
@@ -441,7 +467,7 @@ if ($action == "valid" && $permissiontoadd) {	// validate = close
 }
 
 // Action to delete
-if ($action == 'confirm_delete' && !empty($permissiontodelete)) {
+if ($action == 'confirm_delete' && GETPOST('confirm') == 'yes' && !empty($permissiontodelete)) {
 	$object->fetch($id);
 
 	if (!($object->id > 0)) {
@@ -449,6 +475,7 @@ if ($action == 'confirm_delete' && !empty($permissiontodelete)) {
 		exit;
 	}
 
+	$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 	$result = $object->delete($user);
 	if ($result > 0) {
 		// Delete OK
@@ -502,6 +529,11 @@ $theoricalnbofinvoiceforterminal = array();
 
 
 llxHeader('', $langs->trans("CashControl"));
+
+// Confirmation to delete
+if ($action == 'delete') {
+	print $form->formconfirm($_SERVER["PHP_SELF"].'?id='.((int) $id), $langs->trans('Delete'), $langs->trans('ConfirmDeleteObject'), 'confirm_delete', '', 0, 1);
+}
 
 
 // Calculate initial amount estimation and final amount
@@ -567,14 +599,20 @@ if ($action == "create" || $action == "start" || $action == 'close') {
 		$dates = $datestart;
 		$datee = $dateend;
 		$datefilter = 'p.datep';
+		$datefiltertz = 'tzserver';		// Dates of llx_paiement are stored in the time zone of the server
 		$modulesourcefilter = 'f.module_source';
 		$amountfield = 'pf.amount';
-		$joinleft = 'LEFT ';
-		if (isALNERunningVersion() && $mysoc->country_code == 'FR') {
-			$datefilter = 'bl.date_creation';	// By using this as a filter, it is like the LEFT JOIN is an INNER JOIN
+		$possource = 'f.pos_source';
+		$fieldentity = 'p.entity';
+		$paymenttypefield = 'cp.code';
+		if ($blockedlogtable) {
+			$datefilter = 'bl.date_creation';
+			$datefiltertz = 'gmt';
 			$modulesourcefilter = 'bl.module_source';
 			$amountfield = 'bl.amounts';
-			$joinleft = '';
+			$possource = 'bl.pos_source';
+			$fieldentity = 'bl.entity';
+			$paymenttypefield = 'bl.type_code';
 		}
 
 		// Calculate $theoricalamountforterminal at end of period
@@ -588,28 +626,33 @@ if ($action == "create" || $action == "start" || $action == 'close') {
 			$sql .= " b.fk_account as bankid,";
 			$sql .= " bl.signature"; */
 			$sql = "SELECT SUM(".$db->sanitize($amountfield).") as total, COUNT(*) as nb";
-			$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f,";
-			$sql .= " ".MAIN_DB_PREFIX."paiement as p";
-			//$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.ref_object = p.ref AND bl.entity = ".((int) $conf->entity).",";
-			$sql .= " ".$db->sanitize($joinleft)." JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.action = 'PAYMENT_CUSTOMER_CREATE'";
-			$sql .= " AND bl.element = 'payment' AND bl.fk_object = p.rowid AND bl.entity = ".((int) $conf->entity).",";
-			//$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."bank as b ON p.fk_bank = b.rowid,";
-			$sql .= " ".MAIN_DB_PREFIX."c_paiement as cp";
-			$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement AND cp.id = p.fk_paiement";
+			if ($blockedlogtable) {
+				$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($blockedlogtable)." as bl";
+				$sql .= " WHERE bl.action = 'PAYMENT_CUSTOMER_CREATE'";
+				$sql .= " AND bl.element = 'payment'";
+			} else {
+				$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f,";
+				$sql .= " ".MAIN_DB_PREFIX."paiement as p";
+				//$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.ref_object = p.ref AND bl.entity = ".((int) $conf->entity).",";
+				//$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."bank as b ON p.fk_bank = b.rowid,";
+				$sql .= " ".MAIN_DB_PREFIX."c_paiement as cp";
+				$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement AND cp.id = p.fk_paiement";
+			}
 			$sql .= " AND ".$db->sanitize($modulesourcefilter)." = '".$db->escape($posmodule)."'";
-			$sql .= " AND f.pos_source = '".$db->escape($terminalid)."'";
-			$sql .= " AND p.entity = ".((int) $conf->entity); // Never share entities for features related to accountancy
-			$sql .= " AND ".$db->sanitize($datefilter)." BETWEEN '".$db->idate((int) $dates)."' AND '".$db->idate((int) $datee)."'";
+			$sql .= " AND ".$db->sanitize($possource)." = '".$db->escape($terminalid)."'";
+			$sql .= " AND ".$db->sanitize($fieldentity)." = ".((int) $conf->entity); // Never share entities for features related to accountancy
+			$sql .= " AND ".$db->sanitize($datefilter)." BETWEEN '".$db->idate((int) $dates, $datefiltertz)."' AND '".$db->idate((int) $datee, $datefiltertz)."'";
 			if ($key == 'cash') {
-				$sql .= " AND cp.code = 'LIQ'";
+				$paymentcode = 'LIQ';
 			} elseif ($key == 'cheque') {
-				$sql .= " AND cp.code = 'CHQ'";
+				$paymentcode = 'CHQ';
 			} elseif ($key == 'card') {
-				$sql .= " AND cp.code = 'CB'";
+				$paymentcode = 'CB';
 			} else {
 				dol_print_error(null, 'Value for key = '.$key.' not supported');
 				exit;
 			}
+			$sql .= " AND ".$db->sanitize($paymenttypefield)." = '".$db->escape($paymentcode)."'";
 
 			$resql = $db->query($sql);
 			if ($resql) {
@@ -630,14 +673,15 @@ if ($action == "create" || $action == "start") {
 	print load_fiche_titre($langs->trans("CashControl")." - ".$langs->trans("New"), '', 'cash-register');
 
 	if ($action == 'start') {
+		// The period ($datestart and $dateend) was defined with the offset of the point of sale
 		if (empty(GETPOSTINT('closeday'))) {
-			$endperiod = dol_get_last_day(GETPOSTINT('closeyear'), GETPOSTINT('closemonth') ? GETPOSTINT('closemonth') : 12, 'gmt');
+			$endperiod = $dateend;
 			if ($endperiod >= dol_now()) {
 				setEventMessages($langs->trans("CashControlEndDateMustBeBeforeNow"), null, 'errors');
 				$action = 'create';
 			}
 		} else {
-			$endperiod = dol_get_first_hour(GETPOSTDATE('close', 'getpostend'));
+			$endperiod = $datestart;
 			if ($endperiod >= dol_now() && $mysoc->country_code == 'FR') {	// For other countries we may need to make 2 cash control in the same day (one at opening and one at closing)
 				setEventMessages($langs->trans("CashControlEndDayMustNotBeInPast"), null, 'errors');
 				$action = 'create';
@@ -650,7 +694,7 @@ if ($action == "create" || $action == "start") {
 	if ($contextpage == 'takepos') {
 		print '<input type="hidden" name="contextpage" value="takepos">';
 	}
-	if ($action == 'start' && GETPOSTINT('posnumber') != '' && GETPOSTINT('posnumber') != '' && GETPOSTINT('posnumber') != '-1') {
+	if ($action == 'start' && GETPOST('posnumber') != '' && GETPOSTINT('posnumber') != 0 && GETPOSTINT('posnumber') != -1) {
 		print '<input type="hidden" name="action" value="add">';
 	} elseif ($action == 'close') {
 		print '<input type="hidden" name="action" value="valid">';
@@ -668,6 +712,7 @@ if ($action == "create" || $action == "start") {
 	print '<td>'.$langs->trans("Year").'</td>';
 	print '<td>'.$langs->trans("Month").'</td>';
 	print '<td>'.$langs->trans("Day").'</td>';
+	print '<td>'.$form->textwithpicto($langs->trans("CashControlTZOffset"), $langs->trans("CashControlTZOffsetHelp", getServerTimeZoneString()).'<br><br>'.$langs->trans("CashControlTZOffsetHelpModify")).'</td>';
 	print '<td></td>';
 	print "</tr>\n";
 
@@ -689,6 +734,9 @@ if ($action == "create" || $action == "start") {
 	if (getDolGlobalString('TAKEPOS_NUM_TERMINALS') == '1') {
 		$selectedposnumber = 1;
 		$showempty = 0;
+	} elseif ($contextpage == 'takepos' && !empty($_SESSION['takeposterminal'])) {
+		// When opened from TakePOS, the terminal currently used by TakePOS is the default one
+		$selectedposnumber = (int) $_SESSION['takeposterminal'];
 	}
 	print $form->selectarray('posnumber', $arrayofpos, GETPOSTISSET('posnumber') ? GETPOSTINT('posnumber') : $selectedposnumber, $showempty);
 	//print '<input name="posnumber" type="text" class="maxwidth50" value="'.(GETPOSTISSET('posnumber')?GETPOST('posnumber', 'alpha'):'0').'">';
@@ -730,9 +778,14 @@ if ($action == "create" || $action == "start") {
 	print ' '.$form->textwithpicto('', $langs->trans("KeepEmptyForAMonthlyControl"));
 	print '</td>';
 
+	// Offset relative to the time of the server (defined into the setup of the TakePOS module, so not editable here)
+	print '<td class="nowraponall">';
+	print ($tzoffset < 0 ? '-' : '+').intdiv(abs($tzoffset), 3600).((abs($tzoffset) % 3600) ? ':'.sprintf("%02d", intdiv(abs($tzoffset) % 3600, 60)) : '');
+	print '</td>';
+
 	// Button Start
 	print '<td>';
-	if ($action == 'start' && GETPOST('posnumber') != '' && GETPOST('posnumber') != '' && GETPOST('posnumber') != '-1') {
+	if ($action == 'start' && GETPOST('posnumber') != '' && GETPOSTINT('posnumber') != 0 && GETPOSTINT('posnumber') != -1) {
 		print '';
 	} else {
 		print '<input type="submit" name="add" class="button" value="'.$langs->trans("Start").'">';
@@ -743,7 +796,7 @@ if ($action == "create" || $action == "start") {
 
 
 	// Table to see/enter balance
-	if ($action == 'start' && GETPOST('posnumber') != '' && GETPOST('posnumber') != '' && GETPOST('posnumber') != '-1') {
+	if ($action == 'start' && GETPOST('posnumber') != '' && GETPOSTINT('posnumber') != 0 && GETPOSTINT('posnumber') != -1) {
 		$posmodule = GETPOST('posmodule', 'alpha');
 		$terminalid = GETPOST('posnumber', 'alpha');
 
@@ -876,6 +929,7 @@ if (empty($action) || $action == "view" || $action == "close") {
 	$result = $object->fetch($id);
 
 	if ($result <= 0) {
+		$langs->load("errors");
 		print $langs->trans("ErrorRecordNotFound");
 	} else {
 		$head = array();
@@ -928,13 +982,26 @@ if (empty($action) || $action == "view" || $action == "close") {
 
 		//print ' &nbsp;  &nbsp; ';
 		$htmltooltip = '';
-		$htmltooltip .= dol_print_date($datestart, 'standard', 'tzuserrel').' - ';
-		$htmltooltip .= dol_print_date($dateend, 'standard', 'tzuserrel');
-		$htmltooltip .= '<br><span class="small opacitymedium">UTC : ';
+		$htmltooltip .= '<span class="small opacitymedium">';
+		$htmltooltip .= '<div class="width200 inline-block nowraponall">Server TZ ('.getServerTimeZoneString().') :</div>';
+		$htmltooltip .= dol_print_date($datestart, 'standard', 'tzserver').' - ';
+		$htmltooltip .= dol_print_date($dateend, 'standard', 'tzserver');
+		$htmltooltip .= '<br><div class="width200 inline-block">UTC :</div>';
 		$htmltooltip .= dol_print_date($datestart, 'standard', 'gmt').' - ';
 		$htmltooltip .= dol_print_date($dateend, 'standard', 'gmt');
+		$htmltooltip .= '<br><div class="width200 inline-block nowraponall">'.$langs->trans("CashControlLocalDateRange").'</div>';
+		$htmltooltip .= dol_print_date($datestart, 'standard', 'tzuserrel').' - ';
+		$htmltooltip .= dol_print_date($dateend, 'standard', 'tzuserrel');
 		$htmltooltip .= '</span>';
-		print $form->textwithpicto('', $htmltooltip);
+		$htmltooltip .= '<br><br>';
+		if ($blockedlogtable) {
+			$blockedloglabel = $langs->transnoentitiesnoconv($blockedlogtable == 'blockedlogcert' ? 'Module3210Name' : 'Module3200Name');
+			$htmltooltip .= $langs->trans("UsedToSeletRecordOn", $blockedloglabel, MAIN_DB_PREFIX.$db->sanitize($blockedlogtable), $langs->transnoentitiesnoconv("DateCreation"), "date_creation");
+		} else {
+			$htmltooltip .= $langs->trans("UsedToSeletRecordOn", $langs->transnoentitiesnoconv("Payment"), MAIN_DB_PREFIX."paiement", $langs->transnoentitiesnoconv("DatePayment"), "datep");
+		}
+
+		print $form->textwithpicto('', $htmltooltip, 1, 'help', '');
 		print '</td></tr>';
 
 		// Other attributes
@@ -950,7 +1017,7 @@ if (empty($action) || $action == "view" || $action == "close") {
 			print $langs->trans("LifetimeAmount", $langs->transnoentities("AllPaymentModes"));
 			print '</td><td colspan="3">';
 			print '<span class="amount">'.price($object->card_lifetime + $object->cheque_lifetime + $object->cash_lifetime, 0, $langs, 1, -1, -1, $conf->currency).'</span>';
-			print ' &nbsp; <span class="opacitymedium">'.$langs->trans("since").' '.dol_print_date($object->lifetime_start, 'dayhour').' ('.$langs->trans("AllTerminals").')</span>';
+			print ' &nbsp; <span class="opacitymedium">'.$langs->trans("since").' '.dol_print_date($object->lifetime_start, 'dayhour').' ('.$langs->trans("CashControlClosingTerminal").' '.$object->posnumber.')</span>';
 			print '</td></tr>';
 		}
 
@@ -1027,7 +1094,7 @@ if (empty($action) || $action == "view" || $action == "close") {
 			if ($object->status == CashControl::STATUS_DRAFT) {
 				print '<div class="inline-block divButAction"><a class="butAction" href="'.$_SERVER["PHP_SELF"].'?id='.((int) $id).'&action=close&token='.newToken().'&contextpage='.$contextpage.'">'.$langs->trans('Close').'</a></div>';
 
-				print '<div class="inline-block divButAction"><a class="butActionDelete" href="'.$_SERVER["PHP_SELF"].'?id='.((int) $id).'&action=confirm_delete&token='.newToken().'">'.$langs->trans('Delete').'</a></div>';
+				print '<div class="inline-block divButAction">'.dolGetButtonAction($langs->trans('Delete'), $langs->trans('Delete'), 'delete', $_SERVER["PHP_SELF"].'?id='.((int) $id).'&action=delete&token='.newToken(), '', true, array('attr' => array('class' => 'reposition'))).'</div>'."\n";
 			} else {
 				if (!isALNERunningVersion()) {
 					if ($permissiontoreopen) {
@@ -1050,7 +1117,7 @@ if (empty($action) || $action == "view" || $action == "close") {
 			if ($contextpage == 'takepos') {
 				print '<input type="hidden" name="contextpage" value="takepos">';
 			}
-			if ($action == 'start' && GETPOSTINT('posnumber') != '' && GETPOSTINT('posnumber') != '' && GETPOSTINT('posnumber') != '-1') {
+			if ($action == 'start' && GETPOST('posnumber') != '' && GETPOSTINT('posnumber') != 0 && GETPOSTINT('posnumber') != -1) {
 				print '<input type="hidden" name="action" value="add">';
 			} elseif ($action == 'close') {
 				print '<input type="hidden" name="action" value="valid">';
@@ -1066,7 +1133,7 @@ if (empty($action) || $action == "view" || $action == "close") {
 
 				print '<br>';
 
-				print '<!-- section to enter declareda mount -->';
+				print '<!-- section to enter declared mount -->';
 				print '<div class="div-table-responsive-no-min">';
 				print '<table class="noborder centpercent">';
 
@@ -1171,7 +1238,15 @@ if (empty($action) || $action == "view" || $action == "close") {
 					if ($action == 'start') {
 						print 'disabled '; // To start cash user only can set opening cash
 					}
-					print 'name="'.$key.'_amount" type="text"'.($key == 'cash' ? ' autofocus' : '').' class="maxwidth100 center" value="'.GETPOST($key.'_amount', 'alpha').'">';
+					print 'name="'.$key.'_amount" type="text"'.($key == 'cash' ? ' autofocus' : '').' class="maxwidth100 center" value="';
+					$suggestedvalue = '';
+					if ($key == 'cash') {
+						$suggestedvalue = price($object->opening + $theoricalamountforterminal[$terminalid][$key]);
+					} else {
+						$suggestedvalue = price($theoricalamountforterminal[$terminalid][$key]);
+					}
+					print GETPOSTISSET($key.'_amount') ? GETPOST($key.'_amount', 'alpha') : $suggestedvalue;
+					print '">';
 					print '</td>';
 					$i++;
 				}

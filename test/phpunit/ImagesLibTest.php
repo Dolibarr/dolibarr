@@ -26,13 +26,12 @@
  *		\remarks	To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
+global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/images.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/files.lib.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -61,14 +60,14 @@ class ImagesLibTest extends CommonClassTest
 		$file = dirname(__FILE__).'/img250x50.jpg';
 		$tmp = dol_getImageSize($file);
 		print __METHOD__." result=".$tmp['width'].'/'.$tmp['height']."\n";
-		$this->assertEquals($tmp['width'], 250);
-		$this->assertEquals($tmp['height'], 50);
+		$this->assertEquals(250, $tmp['width']);
+		$this->assertEquals(50, $tmp['height']);
 
 		$file = dirname(__FILE__).'/img250x20.png';
 		$tmp = dol_getImageSize($file);
 		print __METHOD__." result=".$tmp['width'].'/'.$tmp['height']."\n";
-		$this->assertEquals($tmp['width'], 250);
-		$this->assertEquals($tmp['height'], 20);
+		$this->assertEquals(250, $tmp['width']);
+		$this->assertEquals(20, $tmp['height']);
 
 		/*$file=dirname(__FILE__).'/filenotfound.png';
 		$tmp=dol_getImageSize($file);

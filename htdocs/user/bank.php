@@ -9,7 +9,7 @@
  * Copyright (C) 2015-2024  Alexandre Spangaro          <alexandre@inovea-conseil.com>
  * Copyright (C) 2021       Gauthier VERDOL             <gauthier.verdol@atm-consulting.fr>
  * Copyright (C) 2024-2025	MDW							<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2024-2025  Frédéric France             <frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France             <frederic.france@free.fr>
  * Copyright (C) 2026       Charlene Benke              <charlene@patas-monkey.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -171,12 +171,28 @@ if ($action == 'add' && !$cancel && $permissiontoaddbankaccount) {
 	$account->currency_code = trim(GETPOST("account_currency_code"));
 	$account->state_id = GETPOSTINT("account_state_id");
 	$account->country_id = GETPOSTINT("account_country_id");
+	$account->country_code = getCountry($account->country_id, '2');
 
+	if ($account->needIBAN() == 1) {
+		if (!GETPOST('iban')) {
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("IBAN")), null, 'errors');
+			$action = 'create';
+		}
+	}
+	if ($account->needBIC() == 1) {
+		if (!GETPOST('bic') && (getDolGlobalInt('WITHDRAWAL_WITHOUT_BIC') == 0)) {
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("BIC")), null, 'errors');
+			$action = 'create';
+		}
+	}
+}
+
+if ($action == 'add' && !$cancel && $permissiontoaddbankaccount) {
 	$result = $account->create($user);
 
-	if (!$result) {
+	if ($result <= 0) {
 		setEventMessages($account->error, $account->errors, 'errors');
-		$action = 'edit'; // Force chargement page edition
+		$action = 'create'; // Force chargement page edition
 	} else {
 		setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
 		$action = '';
@@ -203,10 +219,26 @@ if ($action == 'update' && !$cancel && $permissiontoaddbankaccount) {
 	$account->currency_code = trim(GETPOST("account_currency_code"));
 	$account->state_id = GETPOSTINT("account_state_id");
 	$account->country_id = GETPOSTINT("account_country_id");
+	$account->country_code = getCountry($account->country_id, '2');
 
+	if ($account->needIBAN() == 1) {
+		if (!GETPOST('iban')) {
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("IBAN")), null, 'errors');
+			$action = 'edit';
+		}
+	}
+	if ($account->needBIC() == 1) {
+		if (!GETPOST('bic') && (getDolGlobalInt('WITHDRAWAL_WITHOUT_BIC') == 0)) {
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("BIC")), null, 'errors');
+			$action = 'edit';
+		}
+	}
+}
+
+if ($action == 'update' && !$cancel && $permissiontoaddbankaccount) {
 	$result = $account->update($user);
 
-	if (!$result) {
+	if ($result <= 0) {
 		setEventMessages($account->error, $account->errors, 'errors');
 		$action = 'edit'; // Force chargement page edition
 	} else {
@@ -380,7 +412,7 @@ if ($action != 'edit' && $action != 'create') {		// If not bank account yet, $ac
 		$linkback = '<a href="'.DOL_URL_ROOT.'/user/list.php?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
 	}
 
-	$morehtmlref = '<a href="'.DOL_URL_ROOT.'/user/vcard.php?id='.$object->id.'&output=file&file='.urlencode(dol_sanitizeFileName($object->getFullName($langs).'.vcf')).'" class="refid valignmiddle" rel="noopener">';
+	$morehtmlref = '<a href="'.DOL_URL_ROOT.'/user/vcard.php?id='.$object->id.'&output=file&file='.urlencode(dol_sanitizeFileName($object->getFullName($langs).'.vcf')).'" class="refid valignmiddle" tabindex="-1" rel="noopener">';
 	$morehtmlref .= img_picto($langs->trans("Download").' '.$langs->trans("VCard"), 'vcard', 'class="valignmiddle marginleftonly paddingrightonly"');
 	$morehtmlref .= '</a>';
 
@@ -396,7 +428,7 @@ if ($action != 'edit' && $action != 'create') {		// If not bank account yet, $ac
 	print '<table class="border centpercent tableforfield">';
 
 	print '<tr><td class="titlefieldmiddle">'.$langs->trans("Login").'</td>';
-	if (!empty($object->ldap_sid) && $object->statut == 0) {
+	if (!empty($object->ldap_sid) && $object->status == 0) {
 		print '<td class="error">';
 		print $langs->trans("LoginAccountDisableInDolibarr");
 		print '</td>';
@@ -1079,7 +1111,7 @@ if ($id && ($action == 'edit' || $action == 'create') && $permissiontoaddbankacc
 			$name = 'bic';
 			$size = 12;
 			$content = $bankaccount->bic;
-			if ($bankaccount->needIBAN()) {
+			if ($bankaccount->needBIC() && (getDolGlobalInt('WITHDRAWAL_WITHOUT_BIC') == 0)) {
 				$require = true;
 			}
 			$tooltip = $langs->trans("Example").': LIABLT2XXXX';
@@ -1087,9 +1119,9 @@ if ($id && ($action == 'edit' || $action == 'create') && $permissiontoaddbankacc
 		print '<tr>';
 		print '<td'.($require ? ' class="fieldrequired" ' : '').'>';
 		if ($tooltip) {
-			print $form->textwithpicto($langs->trans($val), $tooltip, 4, 'help', '', 0, 3, $name);
+			print $form->textwithpicto($langs->trans($bankaccount->getBankFieldLabel($val)), $tooltip, 4, 'help', '', 0, 3, $name);
 		} else {
-			print $langs->trans($val);
+			print $langs->trans($bankaccount->getBankFieldLabel($val));
 		}
 		print '</td>';
 		print '<td><input size="'.$size.'" type="text" class="flat" name="'.$name.'" value="'.$content.'"></td>';

@@ -30,9 +30,20 @@
  *
  * @var string $sql
  * @var string $extrafieldsobjectkey
+ * @var string $search_options_pattern
+ * @var string $extrafieldsobjectprefix
+ * @var array<string,mixed> $search_array_options
+ * @var string $sortfield
+ * @var string $sortorder
+ * @var array<string,string> $extrafieldsprefixmap
  */
 '
+@phan-var-force CommonObject $object
 @phan-var-force string $sql
+@phan-var-force string $extrafieldsobjectprefix
+@phan-var-force string $sortfield
+@phan-var-force string $sortorder
+@phan-var-force array<string,string> $extrafieldsprefixmap
 ';
 
 // Protection to avoid direct call of template
@@ -44,12 +55,18 @@ if (empty($conf) || !is_object($conf)) {
 if (empty($extrafieldsobjectkey) && is_object($object)) {
 	$extrafieldsobjectkey = $object->table_element;
 }
+if (empty($extrafieldsobjectprefix)) {
+	$extrafieldsobjectprefix = 'ef.';
+}
+$sortfiltermap = (isset($extrafieldsprefixmap) ? $extrafieldsprefixmap : array());
+if (!empty($sortfield)) {
+	$sortfilterresult = $extrafields->filterSortField($sortfield, (isset($sortorder) ? $sortorder : ''), $extrafieldsobjectkey, $extrafieldsobjectprefix, $sortfiltermap);
+	$sortfield = $db->sanitize($sortfilterresult['sortfield']);
+	$sortorder = $db->sanitize($sortfilterresult['sortorder']);
+}
 
 // Loop to complete the sql search criteria from extrafields
 if (!empty($extrafieldsobjectkey) && !empty($search_array_options) && is_array($search_array_options)) {	// $extrafieldsobject is the $object->table_element like 'societe', 'socpeople', ...
-	if (empty($extrafieldsobjectprefix)) {
-		$extrafieldsobjectprefix = 'ef.';
-	}
 	if (empty($search_options_pattern)) {
 		$search_options_pattern = 'search_options_';
 	}
@@ -59,6 +76,10 @@ if (!empty($extrafieldsobjectkey) && !empty($search_array_options) && is_array($
 	foreach ($search_array_options as $key => $val) {
 		$crit = $val;
 		$tmpkey = preg_replace('/'.$search_options_pattern.'/', '', $key);
+		// Security: do not use a search criteria on an extrafield hidden for the current user
+		if (!$extrafields->isExtraFieldVisible($tmpkey, $extrafieldsobjectkey)) {
+			continue;
+		}
 		$typ = $extrafields->attributes[$extrafieldsobjectkey]['type'][$tmpkey];
 
 		if ($crit != '' && in_array($typ, array('date', 'datetime', 'timestamp'))) {
