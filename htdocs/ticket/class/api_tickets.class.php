@@ -366,8 +366,16 @@ class Tickets extends DolibarrApi
 		// Check mandatory fields
 		$this->_validate($request_data);
 
-		// Check thirdparty validity
+		// The thirdparty can be given with socid or fk_soc, but only fk_soc is saved by create()
 		$socid = (int) ($request_data['socid'] ?? 0);
+		$fk_soc = (int) ($request_data['fk_soc'] ?? 0);
+		if ($socid > 0 && $fk_soc > 0 && $socid != $fk_soc) {
+			throw new RestException(400, 'socid='.$socid.' and fk_soc='.$fk_soc.' must not be different');
+		}
+		$socid = max($socid, $fk_soc, 0);
+		unset($request_data['socid'], $request_data['fk_soc']);
+
+		// Check thirdparty validity
 		if ($socid > 0) {
 			$thirdpartytmp = new Societe($this->db);
 			$thirdparty_result = $thirdpartytmp->fetch($socid);
@@ -388,6 +396,8 @@ class Tickets extends DolibarrApi
 
 			$this->ticket->$field = $this->_checkValForAPI($field, $value, $this->ticket);
 		}
+		$this->ticket->fk_soc = $socid;
+		$this->ticket->socid = $socid;
 		if (empty($this->ticket->ref)) {
 			$this->ticket->ref = $ticketstatic->getDefaultRef();
 		}
@@ -560,8 +570,18 @@ class Tickets extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// The thirdparty can be given with socid or fk_soc, but only fk_soc is saved by update()
+		$socid = null;
+		if (isset($request_data['socid']) || isset($request_data['fk_soc'])) {
+			$socid = (int) ($request_data['socid'] ?? $request_data['fk_soc']);
+			if (isset($request_data['socid'], $request_data['fk_soc']) && (int) $request_data['socid'] != (int) $request_data['fk_soc']) {
+				throw new RestException(400, 'socid='.((int) $request_data['socid']).' and fk_soc='.((int) $request_data['fk_soc']).' must not be different');
+			}
+			$socid = max($socid, 0);
+		}
+		unset($request_data['socid'], $request_data['fk_soc']);
+
 		// Check thirdparty validity
-		$socid = (int) ($request_data['socid'] ?? 0);
 		if ($socid > 0) {
 			$thirdpartytmp = new Societe($this->db);
 			$thirdparty_result = $thirdpartytmp->fetch($socid);
@@ -591,6 +611,10 @@ class Tickets extends DolibarrApi
 			}
 
 			$this->ticket->$field = $this->_checkValForAPI($field, $value, $this->ticket);
+		}
+		if ($socid !== null) {
+			$this->ticket->fk_soc = $socid;
+			$this->ticket->socid = $socid;
 		}
 
 		if ($this->ticket->update(DolibarrApiAccess::$user) > 0) {
