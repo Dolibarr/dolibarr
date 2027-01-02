@@ -2294,12 +2294,16 @@ class Products extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('product', $id)) {
+		$product_model = new Product($this->db);
+		$result = $product_model->fetch($id);
+		if (!$result) {
+			throw new RestException(404, 'Product not found');
+		}
+
+		if (!DolibarrApi::_checkAccessToResource('product', $product_model->id)) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 
-		$product_model = new Product($this->db);
-		$product_model->fetch($id);
 		$product_model->load_stock();
 
 		$stockData = $this->_cleanObjectDatas($product_model)->stock_warehouse;
