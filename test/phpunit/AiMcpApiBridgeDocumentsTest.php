@@ -24,10 +24,13 @@
  *                  POST /documents/upload behind the write confirmation gate.
  */
 
+use Luracast\Restler\RestException;
+
 global $conf,$user,$langs,$db,$mysoc;
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/class/mcptool.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/tools/api_bridge.class.php';
+require_once DOL_DOCUMENT_ROOT.'/api/class/api_access.class.php';
 require_once dirname(__FILE__).'/../../htdocs/api/class/api_documents.class.php';
 
 if (empty($user->id)) {
