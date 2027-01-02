@@ -405,6 +405,19 @@ class Members extends DolibarrApi
 				continue;
 			}
 
+			if ($field == 'socid' && (int) $value > 0) {
+				// The third party must exist and must be inside the scope allowed to the current user
+				require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+				$thirdparty = new Societe($this->db);
+				$result = $thirdparty->fetch((int) $value);
+				if (!$result) {
+					throw new RestException(404, 'Thirdparty id='.(int) $value.' not found');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', (int) $value)) {
+					throw new RestException(403, 'Access to thirdparty id='.(int) $value.' not allowed for login '.DolibarrApiAccess::$user->login);
+				}
+			}
+
 			$member->$field = $this->_checkValForAPI($field, $value, $member);
 		}
 		if ($member->create(DolibarrApiAccess::$user) < 0) {
@@ -487,6 +500,18 @@ class Members extends DolibarrApi
 					}
 				}
 			} else {
+				if ($field == 'socid' && (int) $value > 0) {
+					// The third party must exist and must be inside the scope allowed to the current user
+					require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+					$thirdparty = new Societe($this->db);
+					$result = $thirdparty->fetch((int) $value);
+					if (!$result) {
+						throw new RestException(404, 'Thirdparty id='.(int) $value.' not found');
+					}
+					if (!DolibarrApi::_checkAccessToResource('societe', (int) $value)) {
+						throw new RestException(403, 'Access to thirdparty id='.(int) $value.' not allowed for login '.DolibarrApiAccess::$user->login);
+					}
+				}
 				$member->$field = $this->_checkValForAPI($field, $value, $member);
 			}
 		}
