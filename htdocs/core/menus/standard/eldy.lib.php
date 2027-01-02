@@ -382,7 +382,7 @@ function print_eldy_menu($db, $atarget, $type_user, &$tabMenu, &$menu, $noout = 
 	// Accounting
 	$tmpentry = array(
 		'enabled' => (int) (isModEnabled('comptabilite') || isModEnabled('accounting') || isModEnabled('asset') || isModEnabled('intracommreport')),
-		'perms' => (string) (int) ($user->hasRight('compta', 'resultat', 'lire') || $user->hasRight('accounting', 'comptarapport', 'lire') || $user->hasRight('accounting', 'mouvements', 'lire') || $user->hasRight('asset', 'read') || $user->hasRight('intracommreport', 'read')),
+		'perms' => (string) (int) ($user->hasRight('compta', 'resultat', 'lire') || $user->hasRight('accounting', 'comptarapport', 'lire') || $user->hasRight('accounting', 'mouvements', 'lire') || $user->hasRight('accounting', 'chartofaccount') || $user->hasRight('accounting', 'bind', 'write') || $user->hasRight('asset', 'read') || $user->hasRight('intracommreport', 'read')),
 		'module' => 'comptabilite|accounting|asset|intracommreport'
 	);
 	$menu_arr[] = array(
@@ -804,7 +804,7 @@ function print_end_menu_array()
 /**
  * Return if the left menu must show the entries under a level 0 title only when the mouse is over this title.
  * This needs javascript and a left menu shown as a column on a large screen.
- * Enabled by default, it can be disabled with option MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER.
+ * Enabled by default with value 0. Value 1 restores the legacy behavior and value 2 enables click mode.
  *
  * @return	bool		True if entries of the left menu are expanded on hover of their title
  */
@@ -813,6 +813,23 @@ function isLeftMenuExpandOnHover()
 	global $conf;
 
 	return (!getDolGlobalString('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER')
+		&& !empty($conf->use_javascript_ajax)
+		&& empty($conf->dol_optimize_smallscreen)
+		&& !getDolGlobalString('MAIN_MENU_INVERT')
+		&& !getDolGlobalInt('MAIN_MENU_LEFT_DROPDOWN')
+		&& !getDolGlobalString('MAIN_OPTIMIZEFORTEXTBROWSER'));
+}
+
+/**
+ * Return if the left menu sub entries must be expanded and collapsed on click.
+ *
+ * @return	bool		True if click mode is enabled and supported
+ */
+function isLeftMenuExpandOnClick()
+{
+	global $conf;
+
+	return (getDolGlobalString('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER') === '2'
 		&& !empty($conf->use_javascript_ajax)
 		&& empty($conf->dol_optimize_smallscreen)
 		&& !getDolGlobalString('MAIN_MENU_INVERT')
@@ -854,9 +871,10 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 	global $usemenuhider;
 	$usemenuhider = 0;
 
-	// When the left menu is expanded on hover, sub entries of all blocks are loaded, then shown only when mouse is over their title
+	// When the left menu is expanded on hover or click, sub entries of all blocks are loaded, then shown on demand
 	$expandonhover = (empty($noout) && isLeftMenuExpandOnHover());
-	if ($expandonhover) {
+	$expandonclick = (empty($noout) && isLeftMenuExpandOnClick());
+	if ($expandonhover || $expandonclick) {
 		$usemenuhider = 1;
 	}
 
@@ -1049,7 +1067,7 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 	}
 
 	//var_dump($menu_array);exit;
-	$menu_array = dol_sort_array($menu_array, 'positionfull', 'asc', 1, 0, 1);
+	$menu_array = dol_sort_array($menu_array, 'positionfull', 'asc', 1, 0, 0);
 
 	// Force the typing at this point to get useful analysis below:
 	'@phan-var-force array<array{rowid:string,fk_menu:string,langs:string,enabled:int<0,2>,type:string,fk_mainmenu:string,fk_leftmenu:string,url:string,titre:string,perms:string,target:string,mainmenu:string,leftmenu:string,position:int,positionfull:int|string,showtopmenuinframe:int,level?:int,prefix:string}> $menu_array';
@@ -1059,10 +1077,10 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 	// Show menu
 	$invert = !getDolGlobalString('MAIN_MENU_INVERT') ? "" : "invert";
 	if (empty($noout)) {
-		// With $expandonhover, find the blocks having visible sub entries, and the block to show expanded (the one of current leftmenu)
+		// With $expandonhover or $expandonclick, find the blocks having visible sub entries, and the block to show expanded (the one of current leftmenu)
 		$blockswithsubentries = array();
 		$blockexpanded = null;
-		if ($expandonhover) {
+		if ($expandonhover || $expandonclick) {
 			$hideunauthorized = getDolGlobalString('MAIN_MENU_HIDE_UNAUTHORIZED');
 			$currentblock = null;
 			$blockexpandedbysubentry = null;
@@ -1116,7 +1134,7 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 				}
 				$morecssblock = '';
 				if (isset($blockswithsubentries[$i])) {
-					$morecssblock = ' blockvmenuexpandonhover'.($blockexpanded === $i ? ' blockvmenuexpanded' : '');
+					$morecssblock = ($expandonclick ? ' blockvmenuexpandonclick' : ' blockvmenuexpandonhover').($blockexpanded === $i ? ' blockvmenuexpanded' : '');
 				} elseif ($expandonhover) {	// A block without sub entries must collapse the expanded block when mouse is over its title
 					$morecssblock = ' blockvmenucollapseonhover';
 				}
@@ -1180,8 +1198,12 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 						}
 					}
 					print '<span class="vmenutext">'.dol_ucfirst($menu_array[$i]['titre']).'</span>';
-					if ($expandonhover && isset($blockswithsubentries[$i])) {	// Arrow shown at the end of line on the right of the left menu, rotated down when the block is expanded
-						print img_picto('', 'fa-chevron-right', '', 0, 0, 0, '', 'menuexpandarrow');
+					if (($expandonhover || $expandonclick) && isset($blockswithsubentries[$i])) {	// Arrow shown at the end of line on the right of the left menu, rotated down when the block is expanded
+						$expandarrowattributes = '';
+						if ($expandonclick) {
+							$expandarrowattributes = 'tabindex="0" role="button" aria-expanded="'.($blockexpanded === $i ? 'true' : 'false').'" aria-label="'.dolPrintHTMLForAttribute($menu_array[$i]['titre']).'"';
+						}
+						print img_picto('', 'fa-chevron-right', $expandarrowattributes, 0, 0, 0, '', 'menuexpandarrow');
 					}
 					if ($shorturlwithoutparam) {
 						print '</a>';

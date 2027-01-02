@@ -1018,6 +1018,12 @@ if (!empty($contextpage) && $contextpage != $_SERVER["PHP_SELF"]) {
 if ($limit > 0 && $limit != $conf->liste_limit) {
 	$param .= '&limit='.((int) $limit);
 }
+if ($search_note_public != '') {
+	$param .= '&search_note_public='.urlencode($search_note_public);
+}
+if ($search_note_private != '') {
+	$param .= '&search_note_private='.urlencode($search_note_private);
+}
 if ($optioncss != '') {
 	$param .= '&optioncss='.urlencode($optioncss);
 }
@@ -1931,7 +1937,7 @@ while ($i < $imaxinloop) {
 	$multicurrency_totaldeposits = $facturestatic->getSumDepositsUsed(1);
 
 	$totalpay = $paiement + $totalcreditnotes + $totaldeposits;
-	$remaintopay = price2num($facturestatic->total_ttc - $totalpay);
+	$remaintopay = (float) price2num($facturestatic->total_ttc - $totalpay, 'MT');
 
 	$multicurrency_totalpay = $multicurrency_paiement + $multicurrency_totalcreditnotes + $multicurrency_totaldeposits;
 	$multicurrency_remaintopay = (float) price2num($facturestatic->multicurrency_total_ttc - $multicurrency_totalpay);
@@ -2516,6 +2522,11 @@ while ($i < $imaxinloop) {
 	}
 
 	$i++;
+}
+
+// Use correct digits number for totals
+foreach (array('f.total_ht', 'f.total_vat', 'f.total_localtax1', 'f.total_localtax2', 'f.total_ttc', 'totalam', 'rtp') as $tmpkey) {
+	$totalarray['val'][$tmpkey] = price2num($totalarray['val'][$tmpkey], 'MT');
 }
 
 // Show total line

@@ -59,6 +59,10 @@ if (!empty($extrafieldsobjectkey)) {	// $extrafieldsobject is the $object->table
 				if ($extrafields->attributes[$extrafieldsobjectkey]['type'][$key] == 'separate') {
 					continue;
 				}
+				// Security: do not show the field if it is hidden for the current user
+				if (!$extrafields->isExtraFieldVisible($key, $extrafieldsobjectkey)) {
+					continue;
+				}
 
 				$cssclasstd = $extrafields->getCSSClass($key, $extrafieldsobjectkey, 'csslist');
 
@@ -85,7 +89,8 @@ if (!empty($extrafieldsobjectkey)) {	// $extrafieldsobject is the $object->table
 					if (in_array($typeofextrafield, array('link', 'sellist', 'text', 'html'))) {
 						$morecss = 'maxwidth100';
 					}
-					print $extrafields->showInputField($key, (!isset($search_array_options[$search_options_pattern.$tmpkey]) ? '' : $search_array_options[$search_options_pattern.$tmpkey]), '', '', $search_options_pattern, $morecss, 0, $extrafieldsobjectkey, 1);
+					$searchobject = ($object instanceof CommonObject && empty($object->id) && $object->table_element == $extrafieldsobjectkey) ? $object : 0;
+					print $extrafields->showInputField($key, (!isset($search_array_options[$search_options_pattern.$tmpkey]) ? '' : $search_array_options[$search_options_pattern.$tmpkey]), '', '', $search_options_pattern, $morecss, $searchobject, $extrafieldsobjectkey, 1);  // @phan-suppress-current-line PhanPluginUndeclaredVariableIsset
 				}
 				print '</td>';
 			}

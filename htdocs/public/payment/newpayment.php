@@ -616,9 +616,24 @@ if ($action == 'charge' && isModEnabled('stripe')) {	// Test on permission not r
 		// really paid for, since Dolibarr never re-checks that a "succeeded" PaymentIntent is bound to a specific target.
 		$paymentintentalreadyused = 0;
 		if (!$error && is_object($paymentintent) && $paymentintent->status == 'succeeded') {
+			// Security: check the PaymentIntent was created for this payment context. The description of the
+			// PaymentIntent embeds the fulltag of the object to pay, so a PaymentIntent id obtained for one
+			// invoice/member/... can't be resubmitted here to record a payment on another object.
+			if (empty($paymentintent->description) || strpos($paymentintent->description, $FULLTAG) === false) {
+				$paymentintentalreadyused = 1;
+			}
+			// Security: a succeeded PaymentIntent must be recorded only once. The existing check on llx_paiement is
+			// completed with donations and with membership subscriptions, that can be recorded without any bank or
+			// invoice line (option ADHERENT_BANK_USE empty), the payment id being then stored into the note of the
+			// subscription.
 			$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."paiement";
 			$sql .= " WHERE ext_payment_id = '".$db->escape($paymentintent_id)."'";
 			$sql .= " OR ext_payment_id LIKE '".$db->escape($paymentintent_id).":%'";
+			$sql .= " UNION SELECT rowid FROM ".MAIN_DB_PREFIX."payment_donation";
+			$sql .= " WHERE ext_payment_id = '".$db->escape($paymentintent_id)."'";
+			$sql .= " OR ext_payment_id LIKE '".$db->escape($paymentintent_id).":%'";
+			$sql .= " UNION SELECT rowid FROM ".MAIN_DB_PREFIX."subscription";
+			$sql .= " WHERE note LIKE '%".$db->escape($db->escapeforlike($paymentintent_id))."%'";
 			$resql = $db->query($sql);
 			if ($resql) {
 				if ($db->num_rows($resql) > 0) {
@@ -1860,11 +1875,10 @@ if ($source == 'donation') {
 	$object = $don;
 
 	if ($action != 'dopayment') { // Do not change amount if we just click on first dopayment
-		if (GETPOST("amount", 'alpha')) {
-			$amount = GETPOST("amount", 'alpha');
-		} else {
-			$amount = $don->getRemainToPay();
-		}
+		// The amount of a payment on a donation record is the amount of the record. It must not be
+		// taken from the request: the securekey covers only the source and the ref, not the amount,
+		// so the payer could otherwise change the amount of the payment (pay 0.01 for a 250 donation).
+		$amount = $don->getRemainToPay();
 		$amount = price2num($amount);
 	}
 
@@ -1887,13 +1901,18 @@ if ($source == 'donation') {
 
 	// Debitor
 	print '<tr class="CTableRow2"><td class="CTableRow2">'.$langs->trans("ThirdParty");
-	print '</td><td class="CTableRow2"><b>';
+	print '</td><td class="CTableRow2">';
+	$thirdpartyname = '';
 	if (!empty($don->societe)) {
-		print $don->societe;
+		$thirdpartyname = $don->societe;
 	} else {
-		print $don->getFullName($langs);
+		$thirdpartyname = $don->getFullName($langs);
 	}
-	print '</b>';
+	if (empty($thirdpartyname)) {
+		print '<span class="opacitymedium">'.$langs->trans("Anonymous").'</span>';
+	} else {
+		print '<b>'.$thirdpartyname.'</b>';
+	}
 	print '</td></tr>'."\n";
 
 	// Object
@@ -2451,13 +2470,73 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 			}
 
 			if (getDolGlobalString('STRIPE_USE_INTENT_WITH_AUTOMATIC_CONFIRMATION')) {
+				// Check if a PaymentIntent already exists for this object and was already paid (status 'succeeded').
+				// This can happen when the payment was done on Stripe but the paymentok.php page crashed
+				// before recording it into Dolibarr. In such a case, creating a new PaymentIntent would
+				// lead to a double payment. We redirect to paymentok.php with the existing PaymentIntent id
+				// so the payment is recorded.
+				if (is_object($object) && !empty($object->id) && !empty($object->element)) {
+					$sql = "SELECT pi.ext_payment_id FROM ".MAIN_DB_PREFIX."prelevement_demande as pi";
+					$sql .= " WHERE pi.fk_facture = ".((int) $object->id);
+					$sql .= " AND pi.sourcetype = '".$db->escape($object->element)."'";
+					$sql .= " AND pi.entity IN (".getEntity('societe').")";
+					$sql .= " AND pi.ext_payment_site = '".$db->escape($service)."'";
+					$sql .= " ORDER BY pi.rowid DESC";
+
+					dol_syslog("newpayment.php check existing payment intent for object ".$object->element." id=".$object->id, LOG_DEBUG, 0, '_payment');
+
+					$resql = $db->query($sql);
+					if ($resql) {
+						$foundsucceededpaymentintentid = '';
+						while ($obj = $db->fetch_object($resql)) {
+							$existingpaymentintentid = $obj->ext_payment_id;
+							// ext_payment_id can be 'pi_xxx' or 'pi_xxx:cus_xxx@pk_xxx', we only need the pi_xxx part
+							$tmppaymentintentid = preg_split('/[:@]/', $existingpaymentintentid);
+							$existingpaymentintentid = $tmppaymentintentid[0];
+
+							if (!preg_match('/^pi_/', $existingpaymentintentid)) {
+								continue;
+							}
+
+							try {
+								global $stripearrayofkeysbyenv;
+								\Stripe\Stripe::setApiKey($stripearrayofkeysbyenv[$servicestatus]['secret_key']);
+
+								if (empty($stripeacc)) {
+									$existingpaymentintent = \Stripe\PaymentIntent::retrieve($existingpaymentintentid);
+								} else {
+									$existingpaymentintent = \Stripe\PaymentIntent::retrieve($existingpaymentintentid, array("stripe_account" => $stripeacc));
+								}
+
+								if ($existingpaymentintent->status == 'succeeded') {
+									dol_syslog("Found an existing succeeded PaymentIntent ".$existingpaymentintentid." for object ".$object->element." id=".$object->id.". Redirect to paymentok.php to record the payment instead of creating a new one.", LOG_INFO, 0, '_payment');
+									$foundsucceededpaymentintentid = $existingpaymentintentid;
+									break;
+								}
+							} catch (Exception $e) {
+								dol_syslog("Failed to retrieve existing PaymentIntent ".$existingpaymentintentid.": ".$e->getMessage(), LOG_WARNING, 0, '_payment');
+							}
+						}
+						$db->free($resql);
+
+						if ($foundsucceededpaymentintentid) {
+							$randomseckey = getRandomPassword(true, null, 20);
+							$_SESSION['paymentoksessioncode'] = $randomseckey;		// key between newpayment.php to paymentok.php
+							$urlok .= '&paymentoksessioncode='.urlencode($randomseckey);
+							$urlok .= '&payment_intent='.urlencode($foundsucceededpaymentintentid);
+							header("Location: ".$urlok);
+							exit;
+						}
+					}
+				}
+
 				dol_syslog("newpayment.php Create a Paymentintent for amount=".$amount, LOG_DEBUG);
 
 				// By default noidempotency is set to 1, to avoid the error "Keys for idempotant requests...". It means we can pay several times the same tag/ref.
 				// If STRIPE_USE_IDEMPOTENCY_BY_DEFAULT is set or param noidempotency=0 is added, then with add an idempotent key, so we must use a different tag/ref for each payment (if not we will get an error).
 				$noidempotency_key = (GETPOSTISSET('noidempotency') ? GETPOSTINT('noidempotency') : (getDolGlobalInt('STRIPE_USE_IDEMPOTENCY_BY_DEFAULT') ? 0 : 1));
 
-				$paymentintent = $stripe->getPaymentIntent($amount, $currency, ($tag ? $tag : $fulltag), 'Stripe payment: '.$fulltag.(is_object($object) ? ' ref='.$object->ref : ''), $object, $stripecu, $stripeacc, $servicestatus, 0, 'automatic', false, null, 0, $noidempotency_key);
+				$paymentintent = $stripe->getPaymentIntent($amount, $currency, ($tag ? $tag : $fulltag), 'Stripe payment: '.$FULLTAG.(is_object($object) ? ' ref='.$object->ref : ''), $object, $stripecu, $stripeacc, $servicestatus, 0, 'automatic', false, null, 0, $noidempotency_key);
 				// The paymentintnent has status 'requires_payment_method' (even if paymentintent was already paid)
 				//var_dump($paymentintent);
 				if ($stripe->error) {
@@ -2746,6 +2825,12 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 			// Add an instance of the card Element into the div #payment-element
 			paymentElement.mount("#payment-element");
 
+			/* Type of payment method selected in the Payment Element, used to know if it can be saved to the customer */
+			var selectedPaymentMethodType = '';
+			paymentElement.on('change', function(event) {
+				selectedPaymentMethodType = (event.value && event.value.type) ? event.value.type : '';
+			});
+
 			// Handle form submission
 			var cardButton = document.getElementById('buttontopay');
 
@@ -2762,7 +2847,7 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 						return_url: '<?php echo $urlok; ?>',
 						payment_method_data: {
 							billing_details: {
-								name: 'test'
+								name: '<?php echo dol_escape_js((is_object($object) && is_object($object->thirdparty)) ? (string) $object->thirdparty->name : ''); ?>'
 								<?php if (GETPOST('email', 'alpha') || (is_object($object) && is_object($object->thirdparty) && !empty($object->thirdparty->email))) {
 									?>, email: <?php echo "'".dol_escape_js(GETPOST('email', 'alpha') ? GETPOST('email', 'alpha') : $object->thirdparty->email)."'" ; ?><?php
 								} ?>
@@ -2783,10 +2868,10 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 							}
 							},
 							save_payment_method:<?php if ($stripecu) {
-								print 'true';
+								print " ['card', 'sepa_debit', 'link', 'us_bank_account', 'bacs_debit', 'au_becs_debit', 'acss_debit'].indexOf(selectedPaymentMethodType) >= 0";
 												} else {
 													print 'false';
-												} ?>	/* true when a customer was provided when creating payment intent. true ask to save the card */
+												} ?>	/* Save only methods that can be reused. Stripe refuses to save the others (MB WAY, Multibanco...) to a customer */
 						},
 					}
 					).then(function(result) {

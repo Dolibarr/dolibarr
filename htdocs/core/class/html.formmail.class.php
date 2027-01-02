@@ -759,7 +759,13 @@ class FormMail extends Form
 						);
 
 						if (!empty($arraydefaultmessage->email_from) && !empty($arraydefaultmessage->id)) {
-							$templatemailfrom = ' &lt;'.$arraydefaultmessage->email_from.'&gt;';
+							// A sender stored as "Name <email@domain.com>" already carries its own angle brackets,
+							// so we only add a pair around a value that is a bare email address.
+							if (preg_match('/<[^<>]+>$/', trim($arraydefaultmessage->email_from))) {
+								$templatemailfrom = ' '.dol_escape_htmltag($arraydefaultmessage->email_from);
+							} else {
+								$templatemailfrom = ' &lt;'.dol_escape_htmltag($arraydefaultmessage->email_from).'&gt;';
+							}
 							$liste['from_template_'.((int) $arraydefaultmessage->id)] = array('label' => $templatemailfrom, 'data-html' => $templatemailfrom);
 						}
 
@@ -1064,7 +1070,24 @@ class FormMail extends Form
 					if ($this->param["models"] == 'member') {
 						$typeforonlinepayment = 'member'; // TODO use detection on something else than template
 					}
-					$url = getOnlinePaymentUrl(0, $typeforonlinepayment, $this->substit['__REF__']);
+					$amountforonlinepayment = 0;
+					if ($typeforonlinepayment == 'member') {
+						// Get the amount to complete the online payment url for a member (recommended amount or amount of past subscriptions)
+						require_once DOL_DOCUMENT_ROOT.'/adherents/class/adherent.class.php';
+						require_once DOL_DOCUMENT_ROOT.'/adherents/class/adherent_type.class.php';
+						$memberforpaymenturl = new Adherent($this->db);
+						if ($memberforpaymenturl->fetch(0, $this->substit['__REF__']) > 0) {
+							$membertypeforpaymenturl = new AdherentType($this->db);
+							if ($membertypeforpaymenturl->fetch($memberforpaymenturl->typeid) > 0) {
+								// Take the maximum amount among what the member is supposed to pay / has paid in the past
+								$amountforonlinepayment = max($membertypeforpaymenturl->amount, $memberforpaymenturl->first_subscription_amount, $memberforpaymenturl->last_subscription_amount);
+								if (!empty($membertypeforpaymenturl->caneditamount)) {
+									$amountforonlinepayment = max($amountforonlinepayment, $membertypeforpaymenturl->minimumamount);
+								}
+							}
+						}
+					}
+					$url = getOnlinePaymentUrl(0, $typeforonlinepayment, $this->substit['__REF__'], $amountforonlinepayment);
 					$paymenturl = $url;
 				}
 

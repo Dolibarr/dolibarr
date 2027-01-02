@@ -4,6 +4,7 @@
  * Copyright (C) 2023 		Alexandre Janniaux   	<alexandre.janniaux@gmail.com>
  * Copyright (C) 2025		MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025-2026  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		Nick Fragoulis			<sonikf@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -670,14 +671,14 @@ class FunctionsLibTest extends CommonClassTest
 
 		print __METHOD__." this->savdb has type ".(is_resource($db->db) ? get_resource_type($db->db) : (is_object($db->db) ? 'object' : 'unknown'))."\n";
 		print __METHOD__." newproduct1->db->db has type ".(is_resource($newproduct1->db->db) ? get_resource_type($newproduct1->db->db) : (is_object($newproduct1->db->db) ? 'object' : 'unknown'))."\n";
-		$this->assertEquals($db->connected, 1, 'Savdb is connected');
+		$this->assertEquals(1, $db->connected, 'Savdb is connected');
 		$this->assertNotNull($newproduct1->db->db, 'newproduct1->db is not null');
 
 		$newproductcloned1 = dol_clone($newproduct1);
 
 		print __METHOD__." this->savdb has type ".(is_resource($db->db) ? get_resource_type($db->db) : (is_object($db->db) ? 'object' : 'unknown'))."\n";
 		print __METHOD__." newproduct1->db->db has type ".(is_resource($newproduct1->db->db) ? get_resource_type($newproduct1->db->db) : (is_object($newproduct1->db->db) ? 'object' : 'unknown'))."\n";
-		$this->assertEquals($db->connected, 1, 'Savdb is connected');
+		$this->assertEquals(1, $db->connected, 'Savdb is connected');
 		$this->assertNotNull($newproduct1->db->db, 'newproduct1->db is not null');
 	}
 
@@ -709,15 +710,15 @@ class FunctionsLibTest extends CommonClassTest
 	{
 		$result = num2Alpha(0);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 'A', 'Check num2Alpha 0');
+		$this->assertEquals('A', $result, 'Check num2Alpha 0');
 
 		$result = num2Alpha(5);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 'F', 'Check num2Alpha 5');
+		$this->assertEquals('F', $result, 'Check num2Alpha 5');
 
 		$result = num2Alpha(26);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 'AA', 'Check num2Alpha 26');
+		$this->assertEquals('AA', $result, 'Check num2Alpha 26');
 	}
 
 	/**
@@ -785,6 +786,30 @@ class FunctionsLibTest extends CommonClassTest
 		print __METHOD__." ".$input." result=".$result."\n";
 		$this->assertEquals(1, $result);
 		*/
+	}
+
+	/**
+	 * testIsValidMXRecordWithEmail
+	 *
+	 * @return void
+	 */
+	public function testIsValidMXRecordWithEmail()
+	{
+		$domainresult = isValidMXRecord("yahoo.com");
+		$this->assertEquals(1, $domainresult);
+
+		foreach (array("test@yahoo.com", '"foo@bar"@yahoo.com') as $input) {
+			$result = isValidMXRecord($input);
+			print __METHOD__." ".$input." result=".$result."\n";
+			$this->assertEquals($domainresult, $result);
+			$this->assertEquals(1, $result);
+		}
+
+		foreach (array("test@yhaoo.com", "test@@yahoo.com", "test@yahoo.com@", "") as $input) {
+			$result = isValidMXRecord($input);
+			print __METHOD__." ".$input." result=".$result."\n";
+			$this->assertEquals(0, $result);
+		}
 	}
 
 	/**
@@ -1210,6 +1235,12 @@ class FunctionsLibTest extends CommonClassTest
 		$input = "A text\nwith a link https://aaa?param=abc&amp;param2=def";
 		$after = dol_textishtml($input);
 		$this->assertFalse($after);
+
+		// An escaped ampersand alone does not make a text an HTML content, but any other entity does
+		$input = "Text with R&amp;D\nand a line feed";
+		$this->assertFalse(dol_textishtml($input));
+		$this->assertEquals("Text with R&amp;D<br>\nand a line feed", dol_htmlentitiesbr($input));
+		$this->assertTrue(dol_textishtml("Text with R&amp;D\nand a char &eacute;"));
 	}
 
 
@@ -1425,17 +1456,17 @@ class FunctionsLibTest extends CommonClassTest
 		// This is not a html string so nb of lines depends on \n
 		$input = "A string\nwith a é, &, < and > and bold tag.\nThird line";
 		$after = dol_nboflines_bis($input, 0);
-		$this->assertEquals($after, 3);
+		$this->assertEquals(3, $after);
 
 		// This is a html string so nb of lines depends on <br>
 		$input = "A string\nwith a é, &, < and > and <b>bold</b> tag.\nThird line";
 		$after = dol_nboflines_bis($input, 0);
-		$this->assertEquals($after, 1);
+		$this->assertEquals(1, $after);
 
 		// This is a html string so nb of lines depends on <br>
 		$input = "A string<br>with a é, &, < and > and <b>bold</b> tag.<br>Third line";
 		$after = dol_nboflines_bis($input, 0);
-		$this->assertEquals($after, 3);
+		$this->assertEquals(3, $after);
 
 		return true;
 	}
@@ -1635,6 +1666,24 @@ class FunctionsLibTest extends CommonClassTest
 		$result = dol_escape_js($input);
 		print __METHOD__." result=".$result."\n";
 		$this->assertEquals("a<\\/script><script>alert(1)<\\/SCRIPT >", $result, "Test closing script tag");
+
+		$result = dol_escape_js("\\';x", 0, 1);
+		$this->assertEquals("\\\\\\';x", $result, "Test backslash escaped when noescapebackslashn=1");
+
+		$result = dol_escape_js('line1\nline2', 0, 1);
+		$this->assertEquals('line1\nline2', $result, "Test literal \\n preserved when noescapebackslashn=1");
+	}
+
+	/**
+	 * testSanitizeVal
+	 *
+	 * @return	void
+	 */
+	public function testSanitizeVal()
+	{
+		$this->assertEquals('hi', sanitizeVal('<b>hi</b>', 'badtype'), 'Unknown check type must fall back to alphanohtml');
+		$this->assertStringNotContainsStringIgnoringCase('javascript:', sanitizeVal('javascript:location=1', 'url'), 'url check must strip javascript: scheme');
+		$this->assertEquals('https://example.com/path?a=1', sanitizeVal('https://example.com/path?a=1', 'url'), 'url check must preserve valid https URL');
 	}
 
 
@@ -2206,7 +2255,7 @@ class FunctionsLibTest extends CommonClassTest
 		print __METHOD__." rule=ES-ES\n";
 		$vat1 = get_default_localtax($companyes, $companyes, 1, 0);
 		$vat2 = get_default_localtax($companyes, $companyes, 2, 0);
-		$this->assertEquals($vat1, 5.2);
+		$this->assertEquals(5.2, $vat1);
 		$this->assertStringStartsWith((string) $vat2, '-19:-15:-9');       // Can be -19 (old version) or '-19:-15:-9' (new setup)
 
 		// Test RULE ES-IT
@@ -2287,16 +2336,16 @@ class FunctionsLibTest extends CommonClassTest
 		//String to encode
 		$string = "a\na";
 
-		$this->assertEquals(dol_nl2br($string), "a<br>\na");
+		$this->assertEquals("a<br>\na", dol_nl2br($string));
 
 		//With $forxml parameter
-		$this->assertEquals(dol_nl2br($string, 0, 1), "a<br />\na");
+		$this->assertEquals("a<br />\na", dol_nl2br($string, 0, 1));
 
 		//Replacing \n by br
-		$this->assertEquals(dol_nl2br($string, 1), "a<br>a");
+		$this->assertEquals("a<br>a", dol_nl2br($string, 1));
 
 		//With $forxml parameter
-		$this->assertEquals(dol_nl2br($string, 1, 1), "a<br />a");
+		$this->assertEquals("a<br />a", dol_nl2br($string, 1, 1));
 	}
 
 	/**
@@ -2517,7 +2566,7 @@ class FunctionsLibTest extends CommonClassTest
 		$chaine = "This is a text with\nNew line\nThen\n__NOHTML__\nThen\n__HTML__";
 		$newstring = make_substitutions($chaine, $substit, $langs);
 		print __METHOD__." ".$newstring."\n";
-		$this->assertEquals($newstring, "This is a text with\nNew line\nThen\nNo html\nThen\n<b>HTML</b>", 'Test on make_substitutions with conversion of inserted values only');
+		$this->assertEquals("This is a text with\nNew line\nThen\nNo html\nThen\n<b>HTML</b>", $newstring, 'Test on make_substitutions with conversion of inserted values only');
 
 		// Try mix HTML not HTML, accept to change initial text
 		$substit = array("__NOHTML__" => 'No html', "__HTML__" => '<b>HTML</b>');
@@ -2525,13 +2574,13 @@ class FunctionsLibTest extends CommonClassTest
 		$chaine = "This is a text with\nNew line\nThen\n__NOHTML__\nThen\n__HTML__";
 		$newstring = make_substitutions($chaine, $substit, $langs, 1);
 		print __METHOD__." ".$newstring."\n";
-		$this->assertEquals($newstring, "This is a text with<br>\nNew line<br>\nThen<br>\nNo html<br>\nThen<br>\n<b>HTML</b>", 'Test on make_substitutions with full conversion of text accepted');
+		$this->assertEquals("This is a text with<br>\nNew line<br>\nThen<br>\nNo html<br>\nThen<br>\n<b>HTML</b>", $newstring, 'Test on make_substitutions with full conversion of text accepted');
 
 
 		// Try mix HTML into not HTML but no replaement is done
 		$newstring = make_substitutions('¿Necesitas ayuda?', array('__SENDEREMAIL_SIGNATURE__' => '<br><strong>HTML content</strong>'), $langs, 1);
 		print __METHOD__." ".$newstring."\n";
-		$this->assertEquals($newstring, '¿Necesitas ayuda?');
+		$this->assertEquals('¿Necesitas ayuda?', $newstring);
 
 		return true;
 	}
@@ -2547,11 +2596,11 @@ class FunctionsLibTest extends CommonClassTest
 
 		$chaine = 'This is an ISO string';
 		$result = dol_string_is_good_iso($chaine);
-		$this->assertEquals($result, 1);
+		$this->assertEquals(1, $result);
 
 		$chaine = 'This is a not ISO string '.chr(0);
 		$result = dol_string_is_good_iso($chaine);
-		$this->assertEquals($result, 0);
+		$this->assertEquals(0, $result);
 
 		return true;
 	}
@@ -2608,17 +2657,17 @@ class FunctionsLibTest extends CommonClassTest
 		$_SERVER['HTTP_X_FORWARDED_FOR'] = '1.2.3.4';
 		$_SERVER['HTTP_CLIENT_IP'] = '5.6.7.8';
 		$result = getUserRemoteIP();
-		$this->assertEquals($result, '1.2.3.4');
+		$this->assertEquals('1.2.3.4', $result);
 
 		$_SERVER['HTTP_X_FORWARDED_FOR'] = '1.2.3.4<corrupted>';
 		$_SERVER['HTTP_CLIENT_IP'] = '5.6.7.8';
 		$result = getUserRemoteIP();
-		$this->assertEquals($result, '5.6.7.8');
+		$this->assertEquals('5.6.7.8', $result);
 
 		$_SERVER['HTTP_X_FORWARDED_FOR'] = '[1:2:3:4]';
 		$_SERVER['HTTP_CLIENT_IP'] = '5.6.7.8';
 		$result = getUserRemoteIP();
-		$this->assertEquals($result, '[1:2:3:4]');
+		$this->assertEquals('[1:2:3:4]', $result);
 
 		return true;
 	}
@@ -2634,7 +2683,7 @@ class FunctionsLibTest extends CommonClassTest
 
 		$result = fetchObjectByElement(0, 'product');
 
-		$this->assertTrue(is_object($result));
+		$this->assertIsObject($result);
 
 		$hasvariantsmodule = array_key_exists('variants', $conf->modules);
 		$originalvariantsmodule = $hasvariantsmodule ? $conf->modules['variants'] : null;
@@ -2675,21 +2724,21 @@ class FunctionsLibTest extends CommonClassTest
 	 */
 	public function testRoundUpToNextMultiple()
 	{
-		$this->assertEquals(roundUpToNextMultiple(39.5), 40);
-		$this->assertEquals(roundUpToNextMultiple(40), 40);
-		$this->assertEquals(roundUpToNextMultiple(40.4), 45);
-		$this->assertEquals(roundUpToNextMultiple(40.5), 45);
-		$this->assertEquals(roundUpToNextMultiple(44.5), 45);
+		$this->assertEquals(40, roundUpToNextMultiple(39.5));
+		$this->assertEquals(40, roundUpToNextMultiple(40));
+		$this->assertEquals(45, roundUpToNextMultiple(40.4));
+		$this->assertEquals(45, roundUpToNextMultiple(40.5));
+		$this->assertEquals(45, roundUpToNextMultiple(44.5));
 
-		$this->assertEquals(roundUpToNextMultiple(39.5, 10), 40);
-		$this->assertEquals(roundUpToNextMultiple(40, 10), 40);
-		$this->assertEquals(roundUpToNextMultiple(40.5, 10), 50);
-		$this->assertEquals(roundUpToNextMultiple(44.5, 10), 50);
+		$this->assertEquals(40, roundUpToNextMultiple(39.5, 10));
+		$this->assertEquals(40, roundUpToNextMultiple(40, 10));
+		$this->assertEquals(50, roundUpToNextMultiple(40.5, 10));
+		$this->assertEquals(50, roundUpToNextMultiple(44.5, 10));
 
-		$this->assertEquals(roundUpToNextMultiple(39.5, 6), 42);
-		$this->assertEquals(roundUpToNextMultiple(40, 6), 42);
-		$this->assertEquals(roundUpToNextMultiple(40.5, 6), 42);
-		$this->assertEquals(roundUpToNextMultiple(44.5, 6), 48);
+		$this->assertEquals(42, roundUpToNextMultiple(39.5, 6));
+		$this->assertEquals(42, roundUpToNextMultiple(40, 6));
+		$this->assertEquals(42, roundUpToNextMultiple(40.5, 6));
+		$this->assertEquals(48, roundUpToNextMultiple(44.5, 6));
 	}
 
 	/**
@@ -3392,5 +3441,41 @@ class FunctionsLibTest extends CommonClassTest
 			$this->assertStringContainsString('token=', $out['danger'], 'MAIN_BUTTON_SHOW_FULL_TITLE='.$fulltitle);
 			$this->assertSame(1, substr_count($out['withtoken'], 'token='), 'MAIN_BUTTON_SHOW_FULL_TITLE='.$fulltitle);
 		}
+	}
+
+	/**
+	 * testGetSqlFilterEventsOfExternalUser
+	 *
+	 * @return void
+	 */
+	public function testGetSqlFilterEventsOfExternalUser()
+	{
+		global $conf, $db;
+		$conf = $this->savconf;
+		$db = $this->savdb;
+
+		$savedmodule = $conf->modules['ticket'] ?? null;
+
+		$externaluser = new User($db);
+		$externaluser->socid = 123;
+
+		// The table llx_ticket exists only once the module Ticket was enabled
+		unset($conf->modules['ticket']);
+		$sqlwithoutmodule = getSqlFilterEventsOfExternalUser($externaluser, 'a.');
+		$conf->modules['ticket'] = 'ticket';
+		$sqlwithmodule = getSqlFilterEventsOfExternalUser($externaluser, 'a.');
+
+		if ($savedmodule === null) {
+			unset($conf->modules['ticket']);
+		} else {
+			$conf->modules['ticket'] = $savedmodule;
+		}
+
+		$this->assertSame('', getSqlFilterEventsOfExternalUser(new User($db), 'a.'), 'No filter for an internal user');
+		$this->assertStringNotContainsString(MAIN_DB_PREFIX.'ticket', $sqlwithoutmodule);
+		$this->assertStringContainsString("a.elementtype <> 'ticket'", $sqlwithoutmodule, 'Events of tickets stay hidden');
+		$this->assertSame(substr_count($sqlwithoutmodule, '('), substr_count($sqlwithoutmodule, ')'));
+		$this->assertStringContainsString(MAIN_DB_PREFIX.'ticket as tkext WHERE tkext.fk_soc = 123', $sqlwithmodule);
+		$this->assertSame(substr_count($sqlwithmodule, '('), substr_count($sqlwithmodule, ')'));
 	}
 }

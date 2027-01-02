@@ -59,9 +59,11 @@ function check_user_password_openid_connect($usertotest, $passwordtotest, $entit
 	// Step 1 is done by user: request an authorization code
 
 	if (GETPOSTISSET('username')) {
-		// OIDC does not require credentials here: pass on to next auth handler
-		$_SESSION["dol_loginmesg"] = "Not an OpenID Connect flow";
-		dol_syslog("functions_openid_connect::check_user_password_openid_connect::not an OIDC flow");
+		// OIDC does not require credentials here: pass on to next auth handler.
+		// This is not an error of this handler, so we do not write dol_loginmesg: the message
+		// set by a previous handler in the chain (like "Bad user or password") must not be
+		// masked by a misleading "Not an OpenID Connect flow" (see issue #41532).
+		dol_syslog("functions_openid_connect::check_user_password_openid_connect::not an OIDC flow, pass on to next auth handler");
 		return false;
 	} elseif (empty($_SESSION['oidc_state'])) {
 		// No state in session (set by callback.php)
@@ -176,7 +178,7 @@ function check_user_password_openid_connect($usertotest, $passwordtotest, $entit
 	} else {
 		$sql .= " WHERE login = '".$db->escape((string) $userinfo_content->$login_claim)."'";
 	}
-	$sql .= ' AND entity IN (0,'.(array_key_exists('dol_entity', $_SESSION) ? ((int) $_SESSION["dol_entity"]) : 1).')';
+	$sql .= ' AND entity IN (0,'.((int) $entity).')';
 
 	dol_syslog("functions_openid::check_user_password_openid", LOG_DEBUG);
 

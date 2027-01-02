@@ -782,6 +782,9 @@ input.buttonpayment, button.buttonpayment, div.buttonpayment {
 	color: #888 !important;
 	height: 60px;
 }
+.showlinktopay {
+	margin-top: 30px;
+}
 .nofocusvisible:focus-visible {
 	outline: none;
 }
@@ -2284,7 +2287,7 @@ select.flat.selectlimit {
 	margin-bottom: 12px;
 }
 #builddoc_form ~ .showlinkedobjectblock {
-	margin-top: 20px;
+	margin-top: 40px;
 }
 
 /* For the long description of module */
@@ -4209,6 +4212,7 @@ div.vmenu, td.vmenu {
 #divsearchforms2 form.searchform .button { border: none !important; }
 
 a.vmenu:link, a.vmenu:visited, a.vmenu:hover, a.vmenu:active, span.vmenu, span.vsmenu {
+	text-decoration: none;
 	white-space: nowrap; font-size:<?php print is_numeric($fontsize) ? $fontsize.'px' : $fontsize ?>; font-family: <?php print $fontlist ?>; text-align: <?php print $left; ?>; font-weight: bold;
 }
 span.vmenudisabled { font-size:<?php print is_numeric($fontsize) ? $fontsize.'px' : $fontsize ?>; font-family: <?php print $fontlist ?>; text-align: <?php print $left; ?>; font-weight: bold; color: #aaa; margin-left: 4px; white-space: nowrap; }
@@ -4217,6 +4221,7 @@ a.vmenu:link, a.vmenu:visited {
 }
 
 a.vmenu, a.vsmenu:link, a.vsmenu:visited, a.vsmenu:hover, a.vsmenu:active, span.vmenu, span.vsmenu {
+	text-decoration: none;
 	font-size:<?php print is_numeric($fontsize) ? $fontsize.'px' : $fontsize ?>; font-family: <?php print $fontlist ?>; text-align: <?php print $left; ?>; font-weight: normal;
 	color: var(--colortextbackvmenu);
 	margin: 1px 1px 1px 8px;
@@ -5638,6 +5643,29 @@ ul.noborder li:nth-child(even):not(.liste_titre) {
 	padding-left: 0px;
 	padding-bottom: 12px;
 }
+/* Positioned parent of the widgets, required by the jQuery UI sortable: without it, the scroll of page is added to the position of the drop animation */
+.twocolumns {
+	position: relative;
+}
+/* Target zone shown during the drag&drop of a widget */
+.boxdraggableplaceholder {
+	padding-bottom: 12px;	/* Same as .box */
+}
+.boxdraggabletarget {
+	box-sizing: border-box;
+	border: 2px dashed #aaa;
+	border-radius: 5px;
+}
+/* Empty box used as drop zone to drag&drop widgets (div id boxto_A or boxto_B): we collapse it when not alone into its column, to avoid blank space at bottom of page.
+   It keeps its height only when it is the single content of the column, so an empty column still offers a zone where to drop a widget. */
+div.boxdropzone:not(:only-child) {
+	min-height: 0;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	font-size: 0;
+	line-height: 0;
+}
 .boxstats, .boxstats130 {
 	display: inline-block;
 	margin: 8px;
@@ -5880,8 +5908,6 @@ img.boxhandle, img.boxclose {
 	padding: 9px;
 	box-shadow: 1px 1px 10px #aaa;
 	z-index: 1000;
-	top: 208.933px;
-	left: 352.683px;
 }
 .search-component-assistance .assistance-title {
 	font-size: 15px;
@@ -6303,7 +6329,7 @@ a.impayee:hover { font-weight: bold; color: #550000; }
  */
 
 .opened-dash-board-wrap {
-	margin-top: 10px;
+	margin-top: 14px;
 	margin-bottom: 25px;
 }
 
@@ -6332,6 +6358,13 @@ table.titlemodulehelp tr td img.widthpictotitle { width: 80px; }
 .dolgraphtitlecssboxes { /* margin: 0px; */ }
 .dolgraphchart canvas {
 	/* width: calc(100% - 20px) !important; */
+}
+/* On smartphone, the width of a graph is set by PHP from the screen size known at login, so we must limit it to the current width of the screen */
+@media only screen and (max-width: 767px)
+{
+	.dolgraph, .nographyet {
+		max-width: calc(100vw - 40px);
+	}
 }
 .legendColorBox, .legendLabel { border: none !important; }
 div.dolgraph div.legend, div.dolgraph div.legend div { background-color: rgba(255,255,255,0) !important; }
@@ -6422,7 +6455,7 @@ table.notopnoleftnoright.table-fiche-title {
 	margin-bottom: 15px;
 }
 .fichehalfleft table.table-fiche-title, .fichehalfright table.table-fiche-title {
-	margin-bottom: 8px;
+	margin-bottom: 4px;
 }
 
 /*
@@ -8497,6 +8530,18 @@ select.multiselectononeline {
 		min-width: 250px !important;
 		max-width: calc(100vw - 20px);
 	}
+	span.select2.select2-container.select2-container--default:not(.combowidget) {
+		min-width: 50px;	/* an empty combo would be too small */
+	}
+	/* On smartphone, the dropdown of a combo uses the full width of the screen, minus the margins (only when attached to body, so not for the onrightofpage ones) */
+	body > .select2-container.select2-container--open {
+		left: 10px !important;
+		width: calc(100% - 20px);
+	}
+	body > .select2-container.select2-container--open .select2-dropdown {
+		width: 100% !important;
+		box-sizing: border-box;
+	}
 }
 /* The dropdown list to add a widget is larger when there is enough space (no reduction 3). Must be after the rule with min-width 300px (same specificity). */
 @media only screen and (min-width: 767px) and (min-width: <?php echo(getDolGlobalInt('THEME_ELDY_WITDHOFFSET_FOR_REDUC3', (int) round($nbtopmenuentries * 44, 0) + 320) + 1); ?>px)	/* no reduction 3 */
@@ -8662,6 +8707,7 @@ dl.dropdown {
 	margin-right: 2px;
 	vertical-align: middle;
 	display: inline-block;
+	position: relative;	/* To allow the dropdownup variant to position the list above the link */
 }
 .dropdown dd, .dropdown dt {
 	margin:0px;
@@ -8702,6 +8748,15 @@ dl.dropdown {
 	max-height: 267px;
 	overflow: auto;
 	z-index: 1;
+}
+/* Variant to open the dropdown list above the link (class dropdownup is added by js when there is not enough space below) */
+.dropdown.dropdownup dd {
+	position: static;	/* So the list is positioned relative to dl.dropdown and not to dd */
+}
+.dropdown.dropdownup dd ul {
+	top: auto;
+	bottom: 100%;
+	margin: 0 0 2px 0;
 }
 .dropdown dd ul.selectedfieldsleft {
 	<?php echo $right; ?>: auto;
@@ -9575,6 +9630,12 @@ div.clipboardCPValue.hidewithsize {
 	border-radius: 10px;
 	aspect-ratio: 0.6;
 	box-shadow: 0 0 5px #bbb;
+}
+@media only screen and (max-width: 570px)
+{
+	#virtualcard-iframe {
+		min-width: 130px;
+	}
 }
 .nopointervent {
 	pointer-events: none;

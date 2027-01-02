@@ -836,6 +836,9 @@ if (empty($reshook)) {
 			dol_print_error($db);
 			exit;
 		}
+		if ($objectline->fk_fichinter != $object->id) {
+			accessforbidden();
+		}
 
 		if ($object->fetch($objectline->fk_fichinter) <= 0) {
 			dol_print_error($db);
@@ -893,6 +896,9 @@ if (empty($reshook)) {
 		if ($objectline->fetch($lineid) <= 0) {
 			dol_print_error($db);
 			exit;
+		}
+		if ($objectline->fk_fichinter != $object->id) {
+			accessforbidden();
 		}
 		$result = $objectline->deleteLine($user);
 

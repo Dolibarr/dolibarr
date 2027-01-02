@@ -173,7 +173,7 @@ if ($id > 0) {
 	// $user is the current logged user, $id is the user we want to edit
 	$permissiontoedit = ((($user->id == $id) && $user->hasRight("user", "self", "write")) || (($user->id != $id) && $user->hasRight("user", "user", "write"))) && (empty($user->socid) || $user->socid == $object->socid);
 	$permissiontoeditpasswordandsee = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password") && $user->admin))&& (empty($user->socid) || $user->socid == $object->socid);
-	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password")))&& (empty($user->socid) || $user->socid == $object->socid);
+	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password")))&& (empty($user->socid) || $user->socid == $object->socid) && (empty($object->admin) || !empty($user->admin));
 }
 // Users are shared in transverse mode, so other users can be managed only from the master entity (same rule as user/list.php)
 if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1 && !empty($user->entity)) {
@@ -368,6 +368,9 @@ if (empty($reshook)) {
 
 			$object->email = preg_replace('/\s+/', '', GETPOST("email", 'alphanohtml'));
 			$object->job = GETPOST("job", 'alphanohtml');
+			if (isModEnabled('hrm')) {
+				$object->fk_establishment = GETPOSTINT('fk_establishment');
+			}
 			$object->signature = GETPOST("signature", 'restricthtml');
 			// restricthtml may swap the value with the literal 'ErrorTooManyLinksIntoHTMLString'
 			// when the html exceeds MAIN_SECURITY_MAX_IMG_IN_HTML_CONTENT (see issue #27987).
@@ -529,6 +532,13 @@ if (empty($reshook)) {
 
 				$object->oldcopy = clone $object;  // @phan-suppress-current-line PhanTypeMismatchProperty
 
+				if ($object->admin && empty($user->admin) && $user->id != $object->id) {
+					// If user to edit is an admin user and if logged user is not admin, we deny the operation.
+					$error++;
+					setEventMessages($langs->trans("OnlyAdminUsersCanEditAdminUsers"), null, 'errors');
+					$action = "edit";
+				}
+
 				$db->begin();
 
 				$object->civility_code = GETPOST("civility_code", 'aZ09');
@@ -577,6 +587,10 @@ if (empty($reshook)) {
 
 				$object->email = preg_replace('/\s+/', '', GETPOST("email", 'alphanohtml'));
 				$object->job = GETPOST("job", 'alphanohtml');
+				// Protection against deletion of the establishment while the field is not present in the form
+				if (isModEnabled('hrm') && GETPOSTISSET('fk_establishment')) {
+					$object->fk_establishment = GETPOSTINT('fk_establishment');
+				}
 				$object->signature = GETPOST("signature", 'restricthtml');
 				// restricthtml may swap the value with the literal 'ErrorTooManyLinksIntoHTMLString'
 				// when the html exceeds MAIN_SECURITY_MAX_IMG_IN_HTML_CONTENT (see issue #27987).
@@ -603,8 +617,11 @@ if (empty($reshook)) {
 					$object->tjm = price2num($object->tjm);
 					$object->salary = GETPOST("salary", 'alphanohtml') != '' ? GETPOSTFLOAT("salary") : '';
 					$object->salary = price2num($object->salary);
-					$object->salaryextra = GETPOST("salaryextra", 'alphanohtml') != '' ? GETPOSTFLOAT("salaryextra") : '';
-					$object->salaryextra = price2num($object->salaryextra);
+					// Protection against deletion of salaryextra while the field is not present in the user tab
+					if (GETPOSTISSET("salaryextra")) {
+						$object->salaryextra = GETPOST("salaryextra", 'alphanohtml') != '' ? GETPOSTFLOAT("salaryextra") : '';
+						$object->salaryextra = price2num($object->salaryextra);
+					}
 					$object->weeklyhours = GETPOST("weeklyhours", 'alphanohtml') != '' ? GETPOSTFLOAT("weeklyhours") : '';
 					$object->weeklyhours = price2num($object->weeklyhours);
 				}
@@ -682,7 +699,10 @@ if (empty($reshook)) {
 					}
 				}
 
-				if (!$error && GETPOSTISSET('contactid')) {
+				// The contactid and socid fields are shown only when an admin edits another user, so we
+				// process them only in that case, to prevent a user with the self write right from
+				// linking his own account to any third party.
+				if (!$error && GETPOSTISSET('contactid') && !empty($user->admin) && $user->id != $object->id) {
 					$contactid = GETPOSTINT('contactid');
 					$socid = GETPOSTINT('socid');
 
@@ -1633,6 +1653,15 @@ if ($action == 'create' || $action == 'adduserldap') {
 	print '<input class="maxwidth200 maxwidth150onsmartphone" type="text" name="job" value="'.dol_escape_htmltag(GETPOST('job', 'alphanohtml')).'">';
 	print '</td></tr>';
 
+	// Establishment
+	if (isModEnabled('hrm')) {
+		print '<tr><td>'.$form->textwithpicto($langs->trans("Establishment"), $langs->trans("EstablishmentUserHelp"), 1, 'help').'</td>';
+		print '<td>';
+		print img_picto('', 'establishment', 'class="pictofixedwidth"');
+		$form->selectEstablishments((string) GETPOSTINT('fk_establishment'), 'fk_establishment', 1, '', 1);
+		print '</td></tr>';
+	}
+
 	if ($permissiontoseesalary) {
 		$langs->load("salaries");
 
@@ -1933,6 +1962,22 @@ if ($action == 'create' || $action == 'adduserldap') {
 			print '<tr><td>'.$langs->trans("PostOrFunction").'</td>';
 			print '<td>'.dol_escape_htmltag($object->job).'</td>';
 			print '</tr>'."\n";
+
+			// Establishment
+			if (isModEnabled('hrm')) {
+				print '<tr><td>'.$form->textwithpicto($langs->trans("Establishment"), $langs->trans("EstablishmentUserHelp"), 1, 'help').'</td>';
+				print '<td>';
+				if ($object->fk_establishment > 0) {
+					require_once DOL_DOCUMENT_ROOT.'/hrm/class/establishment.class.php';
+					$establishmentstatic = new Establishment($db);
+					if ($establishmentstatic->fetch($object->fk_establishment) > 0) {
+						// The establishment card is restricted to admin users
+						print $establishmentstatic->getNomUrl(1, $user->admin ? '' : 'nolink');
+					}
+				}
+				print '</td>';
+				print '</tr>'."\n";
+			}
 
 			// Weeklyhours
 			print '<tr><td>'.$langs->trans("WeeklyHours").'</td>';
@@ -3310,6 +3355,19 @@ if ($action == 'create' || $action == 'adduserldap') {
 				print dol_escape_htmltag($object->job);
 			}
 			print '</td></tr>';
+
+			// Establishment
+			if (isModEnabled('hrm')) {
+				print '<tr><td>'.$form->textwithpicto($langs->trans("Establishment"), $langs->trans("EstablishmentUserHelp"), 1, 'help').'</td>';
+				print '<td>';
+				if ($permissiontoedit) {
+					print img_picto('', 'establishment', 'class="pictofixedwidth"');
+					$form->selectEstablishments((string) $object->fk_establishment, 'fk_establishment', 1, '', 1);
+				} else {
+					print dol_escape_htmltag((string) $object->label_establishment);
+				}
+				print '</td></tr>';
+			}
 
 			// Weeklyhours
 			print '<tr><td>'.$langs->trans("WeeklyHours").'</td>';

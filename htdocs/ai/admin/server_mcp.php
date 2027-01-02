@@ -174,6 +174,13 @@ if ($action == 'update_external') {
 		}
 	}
 
+	if (GETPOSTISSET('AI_LOG_RETENTION')) {
+		$res = dolibarr_set_const($db, "AI_LOG_RETENTION", GETPOST("AI_LOG_RETENTION"), 'int', 0, '', $conf->entity);
+		if ($res <= 0) {
+			$error++;
+		}
+	}
+
 	// Checkbox has its own form, flagged by a hidden field because an unchecked checkbox is not posted
 	if (GETPOSTISSET('AI_MCP_BEHIND_BASIC_AUTH_FORM')) {
 		$res = dolibarr_set_const($db, "AI_MCP_BEHIND_BASIC_AUTH", GETPOSTINT("AI_MCP_BEHIND_BASIC_AUTH"), 'int', 0, '', $conf->entity);
@@ -184,7 +191,8 @@ if ($action == 'update_external') {
 
 	if ($error) {
 		setEventMessages($langs->trans("ErrorSavingSettings"), null, 'errors');
-	} else {
+	} elseif (!GETPOSTISSET('AI_MCP_BEHIND_BASIC_AUTH_FORM')) {
+		// The Basic Auth checkbox has its own form and must not show the global saved message
 		setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
 	}
 
@@ -242,7 +250,7 @@ if ($action == 'confirm_generate_key' && GETPOST('confirm', 'alpha') == 'yes') {
 $help_url = '';
 $title = "AiSetup";
 
-llxHeader('', $langs->trans($title), $help_url, '', 0, 0, '', '', '', 'mod-ai page-admin');
+llxHeader('', $langs->trans($title), $help_url, '', 0, 0, array('/ai/js/ai.js'), array(), '', 'mod-ai page-admin');
 
 $linkback = '<a href="'.($backtopage ? $backtopage : DOL_URL_ROOT.'/admin/modules.php?restore_lastsearch_values=1').'">'.img_picto($langs->trans("BackToModuleList"), 'back', 'class="pictofixedwidth"').'<span class="hideonsmartphone">'.$langs->trans("BackToModuleList").'</span></a>';
 
@@ -310,10 +318,15 @@ print ajax_constantonoff('AI_MCP_ENABLED', array(), null, 0, 0, 1);
 //print '</table>';
 print '</div>';
 
+$aimcpenabled = getDolGlobalString('AI_MCP_ENABLED');
+if ($aimcpenabled) {
+	print '<div class="warning">'.$langs->trans('AiEnableToolsWarning').'</div>';
+}
+
 print '<br>';
 print '<br>';
 
-if (getDolGlobalString('AI_MCP_ENABLED')) {
+if ($aimcpenabled) {
 	/*
 	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
@@ -484,7 +497,7 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<tr class="oddeven">';
 	print '<td>'.$form->textwithpicto('MCP Endpoint URL', $langs->trans("MCPEndpointTestHelp", '<br><br><span class="wordbreak">'.$testurl.'</span>'), 1, 'info', '', 1, 3, 'mcpendpointtest').'</td>';
 	print '<td>';
-	print '<input type="text" id="endpoint" value="'.$endpoint.'" readonly style="width:600px; border:none; background:transparent;">';
+	print '<input type="text" class="minwidth500" id="endpoint" value="'.$endpoint.'" readonly>';
 	print '</td>';
 	print '<td></td>';
 	print '</tr>';
@@ -524,6 +537,24 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<td></td>';
 	print '</tr>';
 
+	// Logging (same setup as the assistant: both write into the same log)
+	print '<tr class="oddeven">';
+	print '<td>'.$langs->trans('EnableLogging').'</td>';
+	print '<td>';
+	print ajax_constantonoff('AI_LOG_REQUESTS', array(), null, 0, 0, 1, 0, 0, 0, array('ifoff' => '', 'ifon' => '_warning'));
+	print ' &nbsp; <a href="'.DOL_URL_ROOT.'/ai/admin/log_viewer.php" target="_blank">'.$langs->trans("ViewLogs").'</a>';
+	print '</td>';
+	print '<td></td>';
+	print '</tr>';
+
+	if (getDolGlobalInt('AI_LOG_REQUESTS')) {
+		print '<tr class="oddeven">';
+		print '<td>'.$langs->trans("LogRetention").'</td>';
+		print '<td><input class="width50" type="number" min="0" name="AI_LOG_RETENTION" value="'.getDolGlobalInt('AI_LOG_RETENTION', 30).'"> (0 = Forever)</td>';
+		print '<td></td>';
+		print '</tr>';
+	}
+
 	print '</table>';
 	print '</div>';
 
@@ -536,7 +567,10 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 
 	// Configuration Examples
 	print '<br>';
-	print '<div style="background:#fcfcfc; border:1px solid #eee; padding:15px; border-radius:5px;">';
+	print '<span class="classlink cursorpointer mcpexternalconfighelp-toggle">'.img_help(0, $langs->trans('Help')).' '.$langs->trans('McpExternalServerConfigHelp').'...</span>';
+	print '<br>';
+	print '<br>';
+	print '<div id="mcpexternalconfighelp" style="display:none; background:#fcfcfc; border:1px solid #eee; padding:15px; border-radius:5px;">';
 
 	// Choice of the user whose API key is used into the configuration examples
 	print '<form method="GET" action="'.$_SERVER["PHP_SELF"].'">';

@@ -97,7 +97,7 @@ $dol_hide_leftmenu = GETPOSTINT('dol_hide_leftmenu');
 $dol_openinpopup = GETPOST('dol_openinpopup', 'aZ09');
 
 $type_container = GETPOST('WEBSITE_TYPE_CONTAINER', 'alpha');
-$section_dir = GETPOST('section_dir', 'alpha');
+$section_dir = dol_sanitizePathName(GETPOST('section_dir', 'alpha'));	// Protect against path traversal ('..' is not removed by 'alpha' filter)
 $file_manager = GETPOST('file_manager', 'alpha');
 $replacesite = GETPOST('replacesite', 'alpha');
 $mode = GETPOST('mode', 'alpha');
@@ -2419,7 +2419,7 @@ if ((($action == 'updatesource' || $action == 'updatecontent' || $action == 'con
 			}
 
 			$objectpage = new WebsitePage($db);
-			$resultpage = $objectpage->createFromClone($user, $pageid, GETPOST('newpageurl', 'aZ09'), (GETPOST('newlang', 'aZ09') ? GETPOST('newlang', 'aZ09') : ''), $istranslation, $newwebsiteid, GETPOST('newtitle', 'alphanohtml'), $tmpwebsite);
+			$resultpage = $objectpage->createFromClone($user, $pageid, GETPOST('newpageurl', 'aZ09'), (GETPOST('newlang', 'aZ09') ? GETPOST('newlang', 'aZ09') : ''), $istranslation, $newwebsiteid, str_replace(array('<', '>'), '', GETPOST('newtitle', 'alphanohtml')), $tmpwebsite);
 			if ($resultpage < 0) {
 				$error++;
 				setEventMessages($objectpage->error, $objectpage->errors, 'errors');
@@ -2493,6 +2493,11 @@ if ((($action == 'updatesource' || $action == 'updatecontent' || $action == 'con
 
 			$objectpage->content = GETPOST('PAGE_CONTENT', 'none');	// any HTML content allowed
 
+			// Clean data. We remove all the head section, before the PHP security analysis so that
+			// a payload split around the removed head section cannot re-create a PHP tag after the check.
+			$objectpage->content = preg_replace('/<head(\s[^>]*)?>.*<\/head\s*>/ims', '', $objectpage->content);
+			/* $objectpage->content = preg_replace('/<base\s+href=[\'"][^\'"]+[\'"]\s/?>/s', '', $objectpage->content); */
+
 			$phpfullcodestring = dolKeepOnlyPhpCode($objectpage->content);
 
 			// Security analysis (check PHP content and check permission website->writephp if php content is modified)
@@ -2506,10 +2511,6 @@ if ((($action == 'updatesource' || $action == 'updatecontent' || $action == 'con
 					$action = 'editcontent';
 				}
 			}
-
-			// Clean data. We remove all the head section.
-			$objectpage->content = preg_replace('/<head>.*<\/head>/ims', '', $objectpage->content);
-			/* $objectpage->content = preg_replace('/<base\s+href=[\'"][^\'"]+[\'"]\s/?>/s', '', $objectpage->content); */
 
 
 			$res = $objectpage->update($user);
@@ -4029,7 +4030,8 @@ if (!GETPOST('hide_websitemenu')) {
 		print '<span class="websitetools">';
 
 		if (($pageid > 0 && $atleastonepage) && ($action == 'preview' || $action == 'createfromclone' || $action == 'createpagefromclone' || $action == 'deletesite')) {
-			$realpage = $urlwithroot.'/public/website/index.php?website='.$websitekey.'&pageref='.$websitepage->pageurl;
+			// We use the backoffice preview page (login required) instead of the public wrapper, so pages with status offline can also be previewed.
+			$realpage = DOL_URL_ROOT.'/website/preview.php?website='.urlencode((string) $websitekey).'&pageid='.((int) $pageid);
 			$pagealias = $websitepage->pageurl;
 
 			$htmltext = $langs->trans("PreviewSiteServedByDolibarr", $langs->transnoentitiesnoconv("Page"), $langs->transnoentitiesnoconv("Page"), $realpage, $langs->transnoentitiesnoconv("TestDeployOnWeb"));

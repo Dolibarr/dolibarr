@@ -100,12 +100,14 @@ $search_note_private = GETPOST('search_note_private', 'alphanohtml');
 $search_type = GETPOST("search_type", "int");
 $search_vatrate = GETPOST("search_vatrate", 'alpha');
 $searchCategoryProductOperator = 0;
-if (GETPOSTISSET('formfilteraction')) {
+if (GETPOSTISSET('formfilteraction') || GETPOSTISSET('search_category_product_operator')) {
 	$searchCategoryProductOperator = GETPOSTINT('search_category_product_operator');
 } elseif (getDolGlobalString('MAIN_SEARCH_CAT_OR_BY_DEFAULT')) {
 	$searchCategoryProductOperator = getDolGlobalString('MAIN_SEARCH_CAT_OR_BY_DEFAULT');
 }
 $searchCategoryProductList = GETPOST('search_category_product_list', 'array:int');
+$canFilterByCategory = isModEnabled('category') && $user->hasRight('categorie', 'read');
+$searchSubcategories = $canFilterByCategory && GETPOSTINT('search_category_product_subcategories', 0, GETPOSTISSET('formfilteraction') ? 1 : 0) == 1;
 $catid = GETPOSTINT('catid');
 if (!empty($catid) && empty($searchCategoryProductList)) {
 	$searchCategoryProductList = array($catid);
@@ -433,6 +435,7 @@ if (empty($reshook)) {
 		$search_barcode = "";
 		$searchCategoryProductOperator = 0;
 		$searchCategoryProductList = array();
+		$searchSubcategories = false;
 		$search_tosell = "";
 		$search_tobuy = "";
 		$search_tobatch = '';
@@ -569,7 +572,16 @@ if (!getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED')) {
 } else {
 	$sql .= " ppe.accountancy_code_sell, ppe.accountancy_code_sell_intra, ppe.accountancy_code_sell_export, ppe.accountancy_code_buy, ppe.accountancy_code_buy_intra, ppe.accountancy_code_buy_export,";
 }
-$sql .= ' p.datec as date_creation, p.tms as date_modification, p.pmp, p.stock, p.cost_price,';
+// For MultiCompany PMP per entity
+$separatedPMP = (getDolGlobalString('MULTICOMPANY_PRODUCT_SHARING_ENABLED') && getDolGlobalString('MULTICOMPANY_PMP_PER_ENTITY_ENABLED'));
+$sql .= ' p.datec as date_creation, p.tms as date_modification, p.stock, p.cost_price,';
+if ($separatedPMP) {
+	// COALESCE: a product may have no row yet in llx_product_perentity (rows are created on the
+	// first stock movement), so fall back on the global p.pmp like Product::fetch() does.
+	$sql .= ' COALESCE(pa.pmp, p.pmp) as pmp,';
+} else {
+	$sql .= ' p.pmp,';
+}
 $sql .= ' p.weight, p.weight_units, p.length, p.length_units, p.width, p.width_units, p.height, p.height_units, p.surface, p.surface_units, p.volume, p.volume_units,';
 $sql .= ' p.customcode, p.fk_country, p.fk_state, p.stockable_product,';
 $sql .= ' p.note_public, p.note as note_private,';
@@ -615,6 +627,9 @@ if (isModEnabled('workstation')) {
 if (getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED')) {
 	$sqljoinsremovableforcount['ppe'] = " LEFT JOIN " . MAIN_DB_PREFIX . "product_perentity as ppe ON ppe.fk_product = p.rowid AND ppe.entity = " . ((int) $conf->entity);
 	$sql .= $sqljoinsremovableforcount['ppe'];
+}
+if ($separatedPMP) {
+	$sql .= " LEFT JOIN " . MAIN_DB_PREFIX . "product_perentity as pa ON pa.fk_product = p.rowid AND pa.entity = " . ((int) $conf->entity);
 }
 if (!empty($extrafields->attributes[$object->table_element]['label']) && is_array($extrafields->attributes[$object->table_element]['label']) && count($extrafields->attributes[$object->table_element]['label'])) {
 	$sqljoinsremovableforcount['ef'] = " LEFT JOIN ".MAIN_DB_PREFIX."product_extrafields as ef on (p.rowid = ef.fk_object)";
@@ -747,20 +762,41 @@ if ($search_date_modif_end) {
 // Search for tag/category ($searchCategoryProductList is an array of ID)
 if (!empty($searchCategoryProductList)) {
 	$searchCategoryProductSqlList = array();
-	$listofcategoryid = '';
+	$listofcategoryid = array();
+	$categoryGroups = array();
+	if ($searchSubcategories && max($searchCategoryProductList) > 0) {
+		// Keep one group per selection: AND requires a match in each subtree, not in every child.
+		$category = new Categorie($db);
+		$tree = $category->get_full_arbo(Categorie::TYPE_PRODUCT, 0, 0, 'none');
+		if (!is_array($tree)) {
+			dol_print_error($db, $category->error);
+			exit;
+		}
+		$categoryGroups = array_fill_keys($searchCategoryProductList, array());
+		foreach ($tree as $node) {
+			foreach (explode('_', $node['fullpath']) as $ancestorId) {
+				if (isset($categoryGroups[$ancestorId], $tree[$ancestorId])) {
+					$categoryGroups[$ancestorId][$node['id']] = (int) $node['id'];
+				}
+			}
+		}
+	}
 	foreach ($searchCategoryProductList as $searchCategoryProduct) {
 		if (intval($searchCategoryProduct) == -2) {
 			$searchCategoryProductSqlList[] = "NOT EXISTS (SELECT ck.fk_product FROM ".MAIN_DB_PREFIX."categorie_product as ck WHERE p.rowid = ck.fk_product)";
 		} elseif (intval($searchCategoryProduct) > 0) {
-			if ($searchCategoryProductOperator == 0) {
-				$searchCategoryProductSqlList[] = " EXISTS (SELECT ck.fk_product FROM ".MAIN_DB_PREFIX."categorie_product as ck WHERE p.rowid = ck.fk_product AND ck.fk_categorie = ".((int) $searchCategoryProduct).")";
+			$categoryIds = $categoryGroups[$searchCategoryProduct] ?? array((int) $searchCategoryProduct => (int) $searchCategoryProduct);
+			if (empty($categoryIds)) {
+				$searchCategoryProductSqlList[] = "1 = 0";
+			} elseif ($searchCategoryProductOperator == 0) {
+				$searchCategoryProductSqlList[] = " EXISTS (SELECT ck.fk_product FROM ".MAIN_DB_PREFIX."categorie_product as ck WHERE p.rowid = ck.fk_product AND ck.fk_categorie IN (".$db->sanitize(implode(',', $categoryIds))."))";
 			} else {
-				$listofcategoryid .= ($listofcategoryid ? ', ' : '') .((int) $searchCategoryProduct);
+				$listofcategoryid += $categoryIds;
 			}
 		}
 	}
 	if ($listofcategoryid) {
-		$searchCategoryProductSqlList[] = " EXISTS (SELECT ck.fk_product FROM ".MAIN_DB_PREFIX."categorie_product as ck WHERE p.rowid = ck.fk_product AND ck.fk_categorie IN (".$db->sanitize($listofcategoryid)."))";
+		$searchCategoryProductSqlList[] = " EXISTS (SELECT ck.fk_product FROM ".MAIN_DB_PREFIX."categorie_product as ck WHERE p.rowid = ck.fk_product AND ck.fk_categorie IN (".$db->sanitize(implode(',', $listofcategoryid))."))";
 	}
 	if ($searchCategoryProductOperator == 1) {
 		if (!empty($searchCategoryProductSqlList)) {
@@ -917,8 +953,11 @@ if ($optioncss != '') {
 if ($search_all) {
 	$param .= "&search_all=".urlencode($search_all);
 }
-if ($searchCategoryProductOperator == 1) {
-	$param .= "&search_category_product_operator=".urlencode((string) ($searchCategoryProductOperator));
+if (!empty($searchCategoryProductList)) {
+	$param .= "&search_category_product_operator=".((int) $searchCategoryProductOperator);
+}
+if ($searchSubcategories) {
+	$param .= "&search_category_product_subcategories=1";
 }
 foreach ($searchCategoryProductList as $searchCategoryProduct) {
 	$param .= "&search_category_product_list[]=".urlencode($searchCategoryProduct);
@@ -1179,9 +1218,13 @@ if ($search_all) {
 
 // Filter on categories
 $moreforfilter = '';
-if (isModEnabled('category') && $user->hasRight('categorie', 'read')) {
+if ($canFilterByCategory) {
 	$formcategory = new FormCategory($db);
 	$moreforfilter .= $formcategory->getFilterBox(Categorie::TYPE_PRODUCT, $searchCategoryProductList, 'minwidth300', $searchCategoryProductOperator ? $searchCategoryProductOperator : 0);
+	$moreforfilter .= '<div class="divsearchfield">';
+	$moreforfilter .= '<input type="checkbox" id="search_category_product_subcategories" name="search_category_product_subcategories" value="1"'.($searchSubcategories ? ' checked="checked"' : '').'>';
+	$moreforfilter .= ' <label for="search_category_product_subcategories">'.$langs->trans('SubCats').'</label>';
+	$moreforfilter .= '</div>';
 }
 
 // Show/hide child variant products

@@ -104,6 +104,26 @@ INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc
 INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (11801, 'PT', '', 0, 'PT', 'Papua Tengah');
 UPDATE llx_c_departements SET ncc = 'BE' WHERE fk_region = 11801 AND code_departement = 'BE' AND ncc = 'BA';
 
+-- Backfill n-n links for existing expense report payments
+INSERT INTO llx_paymentexpensereport_expensereport
+	(fk_payment, fk_expensereport, amount, multicurrency_code, multicurrency_tx, multicurrency_amount)
+SELECT
+	pe.rowid AS fk_payment,
+	pe.fk_expensereport,
+	pe.amount,
+	NULL AS multicurrency_code,
+	1 AS multicurrency_tx,
+	pe.amount AS multicurrency_amount
+FROM llx_payment_expensereport AS pe
+WHERE pe.fk_expensereport IS NOT NULL
+	AND pe.fk_expensereport > 0
+	AND NOT EXISTS (
+		SELECT 1
+		FROM llx_paymentexpensereport_expensereport AS per
+		WHERE per.fk_payment = pe.rowid
+			AND per.fk_expensereport = pe.fk_expensereport
+	);
+
 -- Add per entity payment terms/modes and bank account (issue #39146)
 ALTER TABLE llx_societe_perentity ADD COLUMN fk_account integer DEFAULT NULL;
 ALTER TABLE llx_societe_perentity ADD COLUMN mode_reglement integer DEFAULT NULL;
@@ -643,7 +663,7 @@ ALTER TABLE llx_prelevement_demande ADD COLUMN fk_expensereport integer NULL AFT
 
 -- New page/container types for web sites, they can't be disabled from dictionary (can be included into other pages but not accessed directly)
 INSERT INTO llx_c_type_container (code, label, active, module, position, typecontainer, entity) VALUES ('header', 'PageHeader', 1, 'system', 32, 'container', __ENTITY__);
-INSERT INTO llx_c_type_container (code, label, active, module, position, typecontainer, entity) VALUES ('footer', 'PageFooter', 1, 'system', 33, 'container', __ENTITY__);
+INSERT INTO llx_c_type_container (code, label, active, module, position, typecontainer, entity) VALUES ('footer', 'PageFooter', 1, 'system', 200, 'container', __ENTITY__);
 
 -- Link a various payment to a thirdparty (optional) & add index and contraint
 ALTER TABLE llx_payment_various ADD COLUMN fk_soc integer DEFAULT NULL AFTER fk_projet;
@@ -838,3 +858,15 @@ UPDATE llx_accounting_system SET label = 'Plan comptable de base de Nouvelle-Cal
 
 -- v25: only a NULL cost_price falls back to the PMP (a stored 0 is used as is). Convert legacy 0 values to NULL: before v25 the product editor stored 0 when the field was cleared.
 UPDATE llx_product SET cost_price = NULL WHERE cost_price = 0;
+
+-- Payments: the ref must be unique per entity (#38627).
+UPDATE llx_paiement SET ref = rowid WHERE ref IS NULL OR ref = '';
+-- Rename existing duplicates before adding the unique key. The oldest payment keeps its ref, each request adds a suffix on the most recent one still in duplicate.
+UPDATE llx_paiement SET ref = CONCAT(ref, 'b') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'c') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'd') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'e') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'f') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'g') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'h') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+ALTER TABLE llx_paiement ADD UNIQUE INDEX uk_paiement_ref (ref, entity);

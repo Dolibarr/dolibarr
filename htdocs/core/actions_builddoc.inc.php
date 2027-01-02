@@ -197,12 +197,12 @@ if ($action == 'remove_file' && $permissiontoadd) {
 			// If it exists, remove thumb.
 			$regs = array();
 			if (preg_match('/(\.jpg|\.jpeg|\.bmp|\.gif|\.png|\.tiff|\.webp|\.xpm|\.xbm|\.avif)$/i', $file, $regs)) {
-				$photo_vignette = basename(preg_replace('/'.$regs[0].'/i', '', $file).'_small'.$regs[0]);
+				$photo_vignette = basename(preg_replace('/'.preg_quote($regs[0], '/').'$/i', '', $file).'_small'.$regs[0]);
 				if (file_exists(dol_osencode($dirthumb.$photo_vignette))) {
 					dol_delete_file($dirthumb.$photo_vignette);
 				}
 
-				$photo_vignette = basename(preg_replace('/'.$regs[0].'/i', '', $file).'_mini'.$regs[0]);
+				$photo_vignette = basename(preg_replace('/'.preg_quote($regs[0], '/').'$/i', '', $file).'_mini'.$regs[0]);
 				if (file_exists(dol_osencode($dirthumb.$photo_vignette))) {
 					dol_delete_file($dirthumb.$photo_vignette);
 				}

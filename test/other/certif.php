@@ -30,7 +30,8 @@
  *
  * The parameter blockedlog or blockedlogcert, placed after the action name, is provided
  * only for the actions working on the unalterable log (see action help for the list).
- * It is mandatory for them and has no default value.
+ * It is optional: when not provided, the active module is used (blockedlogcert if enabled,
+ * else blockedlog).
  *
  * Actions test0 to test7 are the steps of test/other/plan.md. Each one is
  * a chaining of unit actions that can also be run alone.
@@ -121,17 +122,27 @@ function getparam($params, $key, $default = '')
 /**
  * Return the name of the unalterable log module to work on ('blockedlog' or 'blockedlogcert'),
  * from the command line parameter placed after the action name (or the param module=).
- * There is no default value: the module must be provided explicitly.
+ * If not provided, the active module is used (blockedlogcert if enabled, else blockedlog).
  *
  * @param array<string,string>	$params		Command line parameters
- * @return string							Module name or empty string if not provided or invalid
+ * @return string							Module name or empty string if invalid or no module enabled
  */
 function getBlockedLogModule($params)
 {
 	$module = getparam($params, 'module');
+	if ($module == '') {
+		// No module provided: default to the active module (blockedlogcert if enabled, else blockedlog)
+		if (isModEnabled('blockedlogcert')) {
+			$module = 'blockedlogcert';
+		} elseif (isModEnabled('blockedlog')) {
+			$module = 'blockedlog';
+		} else {
+			output("Error: no unalterable log module (blockedlog or blockedlogcert) is enabled.");
+			return '';
+		}
+	}
 	if ($module != 'blockedlog' && $module != 'blockedlogcert') {
-		output("Error: the module to work on must be provided explicitly, with the parameter");
-		output("blockedlog or blockedlogcert placed after the action name (or with the param module=blockedlog|blockedlogcert).");
+		output("Error: invalid module '".$module."'. Expected blockedlog or blockedlogcert.");
 		return '';
 	}
 	return $module;
@@ -276,12 +287,12 @@ function getPaymentModeId($code)
 {
 	global $db;
 
-	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."c_paiement WHERE code = '".$db->escape($code)."'";
+	$sql = "SELECT id FROM ".MAIN_DB_PREFIX."c_paiement WHERE code = '".$db->escape($code)."'";
 	$resql = $db->query($sql);
 	if ($resql) {
 		$obj = $db->fetch_object($resql);
 		if ($obj) {
-			return (int) $obj->rowid;
+			return (int) $obj->id;
 		}
 	}
 	return 0;
@@ -302,7 +313,7 @@ function getBankAccountIdForPaymentMode($code, $terminalid)
 	} elseif ($code == 'CB') {
 		$constant = 'CASHDESK_ID_BANKACCOUNT_CB'.((int) $terminalid);
 	} elseif ($code == 'CHQ') {
-		$constant = 'CASHDESK_ID_BANKACCOUNT_CHQ'.((int) $terminalid);
+		$constant = 'CASHDESK_ID_BANKACCOUNT_CHEQUE'.((int) $terminalid);
 	}
 	if ($constant != '') {
 		return getDolGlobalInt($constant);
@@ -369,10 +380,10 @@ function getBlockedLogSignature($module, $element, $fk_object)
  * Build the text content of a ticket for an invoice
  *
  * @param Facture	$invoice	Invoice object
- * @param string	$module		Module name ('blockedlog' or 'blockedlogcert')
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert'), empty to use the active module
  * @return string	Content of ticket
  */
-function buildTicket($invoice, $module = 'blockedlog')
+function buildTicket($invoice, $module = '')
 {
 	global $conf, $langs, $mysoc;
 
@@ -393,11 +404,22 @@ function buildTicket($invoice, $module = 'blockedlog')
 	$ticket .= $langs->trans("Total")." : ".price($invoice->total_ttc)."\n";
 	$ticket .= $langs->trans("RemainToPay")." : ".price($invoice->getRemainToPay())."\n";
 
-	$signature = getBlockedLogSignature($module, 'facture', $invoice->id);
+	if ($module == '') {
+		if (isModEnabled('blockedlogcert')) {
+			$module = 'blockedlogcert';
+		} elseif (isModEnabled('blockedlog')) {
+			$module = 'blockedlog';
+		}
+	}
+	$signature = '';
+	if ($module != '') {
+		$signature = getBlockedLogSignature($module, 'facture', $invoice->id);
+	}
 	if ($signature != '' && isModEnabled($module)) {
 		$registrationnumber = getRegistrationNumber($module);
 		$ticket .= "------------------------------\n";
-		$ticket .= "Certification number: ".dol_trunc($registrationnumber, 10)."\n";
+		$langs->load('blockedlog');
+		$ticket .= $langs->trans("RegistrationNumber").": ".dol_trunc($registrationnumber, 10)."\n";
 		$ticket .= "Log signature: ".$signature."\n";
 	}
 
@@ -655,16 +677,18 @@ function action_help($params)
 	output("Usage: php test/other/certif.php --help");
 	output("");
 	output("The parameter blockedlog or blockedlogcert, placed after the action name, is provided only");
-	output("for the actions working on the unalterable log. It is mandatory for them (no default):");
-	output("purge_data, purge_log, forceyear_log, resetmodule, resetregistration, checksignature, checkcashcontrol,");
-	output("exportarchive, controlarchive, test1. The composite actions test0 to testall need it too.");
+	output("for the actions working on the unalterable log. It is optional: when not provided,");
+	output("the active module is used (blockedlogcert if enabled, else blockedlog).");
+	output("");
+	output("Status:");
+	output("  status                Show the current status of the environment (date, modules, log, cash controls).");
 	output("");
 	output("Environment preparation - database:");
-	output("  reloaddemo               Reload the demo database. Params: dump=, db=, port=, login=, pass=, resetdocumentdir=0 (default)");
-	output("  reloaddemo24             Reload the demo database of v24. Params: db=, port=, login=, pass=, resetdocumentdir=0 (default)");
-	output("  savedemo                 Save the current database into a dump. Params: dump=, db=, port=, login=, pass=");
-	output("  purge_data               Delete all data created after a date. Params: date=YYYY-MM-DD");
-	output("  genfilelist              Regenerate the file footprint list (dev/build/generate_filelist_xml.php release=auto).");
+	output("  genfilelist           Regenerate the file footprint list (dev/build/generate_filelist_xml.php release=auto).");
+	output("  reloaddemo            Reload the demo database. Params: dump=, db=, port=, login=, pass=, resetdocumentdir=0 (default)");
+	output("  reloaddemo24          Reload the demo database of v24. Params: db=, port=, login=, pass=, resetdocumentdir=0 (default)");
+	output("  savedemo              Save the current database into a dump. Params: dump=, db=, port=, login=, pass=");
+	output("  purge_data            Delete all data created after a date. Params: date=YYYY-MM-DD");
 	output("");
 	output("Environment preparation - immutable logs:");
 	output("  purge_log             Delete all records of the unalterable log and its end of chain flag file.");
@@ -682,21 +706,24 @@ function action_help($params)
 	output("                        When going in past, user sessions before date are invalidated by setdate (flagdelsessionsbefore).");
 	output("");
 	output("Business operations:");
-	output("  createsale            Create n sales paid like from TakePOS or backoffice and check them.");
-	output("                        Params: payment=cash|cheque|card (default cash), amount= (default 10), n= (default 1),");
+	output("  createsale            Create n sales with optional payment like TakePOS or backoffice does.");
+	output("                        Params: payment=cash|cheque|card (optional, no payment if absent), amount= (default 10), n= (default 1),");
 	output("                        source=takepos|backoffice (default takepos), terminal= (default 1),");
 	output("                        shortpay= (default 0, amount missing from the payment), socid= (optional)");
 	output("                        The action fails if a cash control is closed for the period.");
-	output("  addpayment            Add a payment on an existing invoice. Params: invoiceid=, payment=cash|cheque|card,");
+	output("  createpayment         Add a payment on an existing invoice. Params: invoiceid=, payment=cash|cheque|card,");
 	output("                        amount= (default = remain to pay)");
 	output("  deletepayment         Reopen the invoice and delete a payment. Params: invoiceid=, paymentid=");
-	output("  printticket           Generate the ticket of an invoice into a file for manual check. Params: invoiceid=,");
-	output("                         module=blockedlog (default) to select the log module of the certification mention");
-	output("  sendticket            Send the ticket of an invoice by email. Params: invoiceid=, email=, module=blockedlog (default)");
+	output("  printticket           Generate the ticket of an invoice into a file for manual check. Params: invoiceid=");
+	output("  sendticket            Send the ticket of an invoice by email. Params: invoiceid=, email=");
 	output("  createcreditnote      Create a credit note on an invoice and convert it into a discount.");
 	output("                        Params: invoiceid=, amount= (default = total of the source invoice),");
 	output("                        convert=1 (default, also create the usable discount), validate=1 (default)");
-	output("  consumecreditnote     Consume a credit note (discount) into an invoice. Params: invoiceid=, discountid=");
+	output("  creatediscount        Create a commercial discount for a third party.");
+	output("                        Params: socid= (or invoiceid= for the invoice customer), amount= (default 10),");
+	output("                        desc= (default Commercial discount), tva_tx= (default 0), price_base_type=HT|TTC (default TTC)");
+	output("  consumediscount       Consume a commercial discount or a credit note on an invoice. Params: invoiceid=, discountid=");
+	output("                        Commercial discount: draft invoice and invoice line; credit note: validated invoice and payment");
 	output("  createcashcontrol     Create a cash control for a period. Params: year=, month= (0 for a year), day= (0 for a month),");
 	output("                        posmodule=takepos (default), posnumber=1 (default), opening=0 (default)");
 	output("  closecashcontrol      Compute the amounts of the period and close a cash control. Params: id= or year= month= day=");
@@ -710,9 +737,6 @@ function action_help($params)
 	output("Archive:");
 	output("  exportarchive         Export the unalterable log of a month into a CSV archive. Params: year=, month=");
 	output("  controlarchive        Read an exported archive file and check it. Params: file=");
-	output("");
-	output("Status:");
-	output("  status                Show the current status of the environment (date, modules, log, cash controls).");
 	output("");
 	output("Composite actions (steps of test/other/plan.md, each one chains the unit actions above):");
 	output("  test0                 Load demo database and delete all data from 2025-01-01.");
@@ -932,7 +956,6 @@ function action_purge_data($params)
 
 /**
  * Action: purge_log - Delete all records of the unalterable log
- * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
@@ -1005,7 +1028,6 @@ function cleanEndOfChainFlag($lockfile)
 
 /**
  * Action: forceyear_log - Force the dates of the unalterable log records onto a given year
- * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
@@ -1056,7 +1078,6 @@ function forceYearBlockedLogTable($table, $label, $params)
 
 /**
  * Action: resetmodule - Disable the unalterable log module
- * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
@@ -1156,7 +1177,7 @@ function action_genfilelist($params)
 }
 
 /**
- * Action: createsale - Create a sale and pay it like TakePOS or backoffice does
+ * Action: createsale - Create a sale with optional payment like TakePOS or backoffice does
  *
  * @param array<string,string> $params Command line parameters
  * @return int
@@ -1165,12 +1186,14 @@ function action_createsale($params)
 {
 	global $db, $conf, $user, $langs;
 
-	$paymentmode = getparam($params, 'payment', 'cash');
+	$paymentmode = getparam($params, 'payment');
 	$paymentcode = getPaymentModeCode($paymentmode);
-	if ($paymentcode == '') {
+	if ($paymentmode != '' && $paymentcode == '') {
 		output("Error: param payment= must be cash, cheque or card.");
 		return 1;
 	}
+	$withpayment = ($paymentcode != '');
+	$paymentlabel = ($withpayment ? $paymentmode : 'no payment');
 	$amount = (float) price2num(getparam($params, 'amount', '10'));
 	$n = max(1, (int) getparam($params, 'n', '1'));
 	$source = getparam($params, 'source', 'takepos');
@@ -1190,15 +1213,19 @@ function action_createsale($params)
 		return 1;
 	}
 
-	$paiementid = getPaymentModeId($paymentcode);
-	if ($paiementid <= 0) {
-		output("Error: payment mode code ".$paymentcode." not found into table c_paiement.");
-		return 1;
-	}
-	$bankaccount = getBankAccountIdForPaymentMode($paymentcode, $terminalid);
-	if ($bankaccount <= 0) {
-		output("Error: no bank account found for payment mode ".$paymentcode.". Set constant CASHDESK_ID_BANKACCOUNT_".strtoupper($paymentcode).$terminalid.".");
-		return 1;
+	$paiementid = 0;
+	$bankaccount = 0;
+	if ($withpayment) {
+		$paiementid = getPaymentModeId($paymentcode);
+		if ($paiementid <= 0) {
+			output("Error: payment mode code ".$paymentcode." not found into table c_paiement.");
+			return 1;
+		}
+		$bankaccount = getBankAccountIdForPaymentMode($paymentcode, $terminalid);
+		if ($bankaccount <= 0) {
+			output("Error: no bank account found for payment mode ".$paymentcode.". Set constant CASHDESK_ID_BANKACCOUNT_".strtoupper($paymentcode).$terminalid.".");
+			return 1;
+		}
 	}
 
 	$nbko = 0;
@@ -1220,7 +1247,7 @@ function action_createsale($params)
 		$invoice->date = dol_now();
 		if ($source == 'takepos') {
 			$invoice->module_source = 'takepos';
-			$invoice->pos_number = (string) $terminalid;
+			$invoice->pos_source = (string) $terminalid;
 		}
 		$invoiceid = $invoice->create($user);
 		if ($invoiceid <= 0) {
@@ -1249,7 +1276,7 @@ function action_createsale($params)
 		// Add the payment
 		$remaintopay = $invoice->getRemainToPay();
 		$amountofpayment = price2num($remaintopay - $shortpay);
-		if ($amountofpayment > 0) {
+		if ($withpayment && $amountofpayment > 0) {
 			$payment = new Paiement($db);
 			$payment->datepaye = dol_now();
 			$payment->fk_account = $bankaccount;
@@ -1270,7 +1297,7 @@ function action_createsale($params)
 			}
 		}
 
-		if (!$error) {
+		if (!$error && $withpayment) {
 			$invoice->fetch($invoiceid);
 			$remaintopay = $invoice->getRemainToPay();
 			if (abs($remaintopay) < 0.001) {
@@ -1285,7 +1312,8 @@ function action_createsale($params)
 		if (!$error) {
 			$invoice->fetch($invoiceid);
 			$idscreated[] = $invoice->id;
-			printresult(1, 'Sale '.$i.'/'.$n.' ('.$source.', '.$paymentmode.')', $invoice->ref.' id='.$invoice->id.' paid='.price($invoice->total_ttc).' remain='.price($invoice->getRemainToPay()));
+			$invoiceurl = dol_buildpath('/compta/facture/card.php', 3).'?id='.((int) $invoice->id);
+			printresult(1, 'Sale '.$i.'/'.$n.' ('.$source.', '.$paymentlabel.')', $invoice->ref.' - '.$invoiceurl.' id='.$invoice->id.' paid='.price($invoice->total_ttc).' remain='.price($invoice->getRemainToPay()));
 		}
 	}
 
@@ -1294,12 +1322,12 @@ function action_createsale($params)
 }
 
 /**
- * Action: addpayment - Add a payment on an existing invoice
+ * Action: createpayment - Add a payment on an existing invoice
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_addpayment($params)
+function action_createpayment($params)
 {
 	global $db, $user;
 
@@ -1355,7 +1383,8 @@ function action_addpayment($params)
 		}
 		$invoice->fetch($invoiceid);
 	}
-	return printresult(1, 'Add payment on invoice '.$invoice->ref, 'paymentid='.$payment->id.' amount='.price($amountofpayment).' remain='.price($invoice->getRemainToPay()));
+	$invoiceurl = dol_buildpath('/compta/facture/card.php', 3).'?id='.((int) $invoice->id);
+	return printresult(1, 'Add payment on invoice '.$invoice->ref.' - '.$invoiceurl, 'paymentid='.$payment->id.' amount='.price($amountofpayment).' remain='.price($invoice->getRemainToPay()));
 }
 
 /**
@@ -1408,7 +1437,7 @@ function action_deletepayment($params)
  */
 function action_printticket($params)
 {
-	global $db;
+	global $db, $user;
 
 	$invoiceid = (int) getparam($params, 'invoiceid');
 	if ($invoiceid <= 0) {
@@ -1422,13 +1451,22 @@ function action_printticket($params)
 		return 1;
 	}
 
-	$module = getparam($params, 'module', 'blockedlog');
-	if ($module != 'blockedlog' && $module != 'blockedlogcert') {
-		output("Error: param module= must be blockedlog or blockedlogcert.");
-		return 1;
+	$ticket = buildTicket($invoice);
+
+	$result = $invoice->call_trigger('DOC_PREVIEW', $user);
+	if ($result < 0) {
+		return printresult(0, 'Print ticket of invoice '.$invoice->ref, $invoice->error.' '.implode(', ', $invoice->errors));
+	}
+	if ($invoice->status == Facture::STATUS_CLOSED) {
+		$sql = "UPDATE ".MAIN_DB_PREFIX."facture SET pos_print_counter = pos_print_counter + 1";
+		$sql .= " WHERE rowid = ".((int) $invoice->id);
+		$resql = $db->query($sql);
+		if (!$resql) {
+			return printresult(0, 'Update print counter of invoice '.$invoice->ref, $db->lasterror());
+		}
+		$invoice->pos_print_counter += 1;
 	}
 
-	$ticket = buildTicket($invoice, $module);
 	$dir = getCertifOutputDir();
 	$file = $dir.'/ticket-'.dol_sanitizeFileName($invoice->ref).'.txt';
 	file_put_contents($file, $ticket);
@@ -1436,7 +1474,7 @@ function action_printticket($params)
 
 	output($ticket);
 	output("Ticket written into file: ".$file);
-	output("MANUAL CHECK: check the mentions on the ticket (company, certification number, signature).");
+	output("MANUAL CHECK: check the mentions on the ticket (company, registration number, signature) and that event DOC_PREVIEW appears into the log.");
 	return 0;
 }
 
@@ -1448,7 +1486,7 @@ function action_printticket($params)
  */
 function action_sendticket($params)
 {
-	global $db, $conf, $langs;
+	global $db, $conf, $langs, $user;
 
 	$invoiceid = (int) getparam($params, 'invoiceid');
 	$email = getparam($params, 'email');
@@ -1463,13 +1501,7 @@ function action_sendticket($params)
 		return 1;
 	}
 
-	$module = getparam($params, 'module', 'blockedlog');
-	if ($module != 'blockedlog' && $module != 'blockedlogcert') {
-		output("Error: param module= must be blockedlog or blockedlogcert.");
-		return 1;
-	}
-
-	$ticket = buildTicket($invoice, $module);
+	$ticket = buildTicket($invoice);
 	$from = getDolGlobalString('MAIN_MAIL_EMAIL_FROM', 'noreply@localhost');
 	$subject = $langs->trans("Invoice")." ".$invoice->ref;
 
@@ -1477,6 +1509,22 @@ function action_sendticket($params)
 	$result = $mailfile->sendfile();
 	if (!$result) {
 		return printresult(0, 'Send ticket by email to '.$email, $mailfile->error.' '.implode(', ', $mailfile->errors));
+	}
+
+	$invoice->context['email_from'] = $from;
+	$invoice->context['email_to'] = $email;
+	$invoice->context['email_msgid'] = $mailfile->msgid;
+
+	$sql = "UPDATE ".MAIN_DB_PREFIX."facture SET email_sent_counter = email_sent_counter + 1";
+	$sql .= " WHERE rowid = ".((int) $invoice->id);
+	$resql = $db->query($sql);
+	if ($resql) {
+		$invoice->email_sent_counter += 1;
+	}
+
+	$result = $invoice->call_trigger('BILL_SENTBYMAIL', $user);
+	if ($result < 0) {
+		return printresult(0, 'Send ticket by email to '.$email, $invoice->error.' '.implode(', ', $invoice->errors));
 	}
 	printresult(1, 'Send ticket by email to '.$email, $invoice->ref);
 	output("MANUAL CHECK: check the email is received and that event BILL_SENTBYMAIL appears into the log.");
@@ -1515,6 +1563,8 @@ function action_createcreditnote($params)
 	$creditnote->socid = $invoice->socid;
 	$creditnote->type = Facture::TYPE_CREDIT_NOTE;
 	$creditnote->fk_facture_source = $invoice->id;
+	$creditnote->pos_source = $invoice->pos_source;
+	$creditnote->module_source = $invoice->module_source;
 	$creditnote->date = dol_now();
 	$creditnoteid = $creditnote->create($user);
 	if ($creditnoteid <= 0) {
@@ -1535,7 +1585,8 @@ function action_createcreditnote($params)
 		}
 		$creditnote->fetch($creditnoteid);
 	}
-	printresult(1, 'Create credit note on invoice '.$invoice->ref, $creditnote->ref.' id='.$creditnote->id.' total='.price($creditnote->total_ttc));
+	$creditnoteurl = dol_buildpath('/compta/facture/card.php', 3).'?id='.((int) $creditnote->id);
+	printresult(1, 'Create credit note on invoice '.$invoice->ref, $creditnote->ref.' - '.$creditnoteurl.' id='.$creditnote->id.' total='.price($creditnote->total_ttc));
 
 	// Convert the credit note into a usable discount
 	if ($convert && $validate) {
@@ -1569,12 +1620,75 @@ function action_createcreditnote($params)
 }
 
 /**
- * Action: consumecreditnote - Consume a credit note (discount) into an invoice
+ * Action: creatediscount - Create a commercial discount for a third party
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_consumecreditnote($params)
+function action_creatediscount($params)
+{
+	global $db, $user;
+
+	$socid = (int) getparam($params, 'socid', '0');
+	$invoiceid = (int) getparam($params, 'invoiceid', '0');
+	$invoice = null;
+	if ($invoiceid > 0) {
+		$invoice = new Facture($db);
+		if ($invoice->fetch($invoiceid) <= 0) {
+			output("Error: invoice ".$invoiceid." not found.");
+			return 1;
+		}
+		if ($socid <= 0) {
+			$socid = (int) $invoice->socid;
+		} elseif ($invoice->socid != $socid) {
+			output("Error: invoice customer does not match the requested thirdparty.");
+			return 1;
+		}
+	}
+	if ($socid <= 0) {
+		output("Error: param socid= or invoiceid= is required.");
+		return 1;
+	}
+
+	$amount = (float) price2num(getparam($params, 'amount', '10'));
+	if ($amount <= 0) {
+		output("Error: amount must be positive.");
+		return 1;
+	}
+	$desc = getparam($params, 'desc', 'Commercial discount');
+	$vatrate = getparam($params, 'tva_tx', '0');
+	$pricebasetype = dol_strtoupper(getparam($params, 'price_base_type', 'TTC'));
+	if (!in_array($pricebasetype, array('HT', 'TTC'), true)) {
+		output("Error: param price_base_type= must be HT or TTC.");
+		return 1;
+	}
+
+	$soc = new Societe($db);
+	if ($soc->fetch($socid) <= 0) {
+		output("Error: thirdparty ".$socid." not found.");
+		return 1;
+	}
+	$discountid = $soc->set_remise_except($amount, $user, $desc, $vatrate, 0, $pricebasetype);
+	if ($discountid <= 0) {
+		return printresult(0, 'Create commercial discount for thirdparty '.$socid, $soc->error.' '.implode(', ', $soc->errors));
+	}
+
+	$detail = 'discountid='.$discountid;
+	if (is_object($invoice)) {
+		$invoiceurl = dol_buildpath('/compta/facture/card.php', 3).'?id='.((int) $invoice->id);
+		$detail .= ' invoice='.$invoice->ref.' - '.$invoiceurl;
+	}
+	$detail .= ' amount='.price($amount).' '.$pricebasetype.' description='.$desc;
+	return printresult(1, 'Create commercial discount for thirdparty '.$socid, $detail);
+}
+
+/**
+ * Action: consumediscount - Consume a commercial discount or a credit note on an invoice
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_consumediscount($params)
 {
 	global $db, $user;
 
@@ -1591,11 +1705,26 @@ function action_consumecreditnote($params)
 		return 1;
 	}
 	$discount = new DiscountAbsolute($db);
-	if ($discount->fetch($discountid) <= 0) {
+	if ($discount->fetch($discountid) <= 0 || !empty($discount->discount_type)) {
 		output("Error: discount ".$discountid." not found.");
 		return 1;
 	}
-	if ($discount->fk_facture > 0) {
+	if ($discount->fk_soc != $invoice->socid) {
+		output("Error: credit does not belong to the customer of the invoice.");
+		return 1;
+	}
+	$isdepositcredit = (strpos((string) $discount->description, '(DEPOSIT)') === 0 && !getDolGlobalString('FACTURE_DEPOSITS_ARE_JUST_PAYMENTS'));
+	$iscommercialdiscount = (empty($discount->fk_facture_source) || $isdepositcredit);
+	if ($iscommercialdiscount) {
+		if ($invoice->status != Facture::STATUS_DRAFT || $invoice->type == Facture::TYPE_CREDIT_NOTE || $invoice->type == Facture::TYPE_DEPOSIT) {
+			output("Error: invoice must be a draft and not a credit note or a down payment invoice.");
+			return 1;
+		}
+	} elseif ($invoice->status != Facture::STATUS_VALIDATED || $invoice->type == Facture::TYPE_CREDIT_NOTE) {
+		output("Error: invoice must be validated, unpaid and not a credit note.");
+		return 1;
+	}
+	if (!empty($discount->fk_facture) || !empty($discount->fk_facture_line)) {
 		output("Error: discount ".$discountid." is already consumed.");
 		return 1;
 	}
@@ -1608,7 +1737,7 @@ function action_consumecreditnote($params)
 		return 1;
 	}
 
-	$discountidtoapply = $discountid;
+	$discounttoapply = $discount;
 	if ($creditamount > $remaintopay) {
 		// Split the discount (same logic than takepos/creditnote_apply.php)
 		$remainder = (float) price2num($creditamount - $remaintopay, 'MT');
@@ -1625,25 +1754,37 @@ function action_consumecreditnote($params)
 		if ($newid1 <= 0 || $newid2 <= 0) {
 			return printresult(0, 'Create split discounts', $newDiscount1->error.' '.$newDiscount2->error);
 		}
-		$discountidtoapply = (int) $newid1;
+		$discounttoapply = $newDiscount1;
 		printresult(1, 'Split discount '.$discountid.' into '.$newid1.' ('.price($remaintopay).') and '.$newid2.' ('.price($remainder).')');
 	}
 
-	$result = $invoice->insert_discount($discountidtoapply);
-	if ($result <= 0) {
-		return printresult(0, 'Consume discount into invoice '.$invoice->ref, $invoice->error.' '.implode(', ', $invoice->errors));
+	$db->begin();
+	if ($iscommercialdiscount) {
+		$result = $invoice->insert_discount($discounttoapply->id);
+		if ($result < 0) {
+			$db->rollback();
+			return printresult(0, 'Consume commercial discount into invoice '.$invoice->ref, $invoice->error.' '.implode(', ', $invoice->errors));
+		}
+	} else {
+		$result = $discounttoapply->link_to_invoice(0, $invoice->id);
+		if ($result < 0) {
+			$db->rollback();
+			return printresult(0, 'Consume credit note in payment of invoice '.$invoice->ref, $discounttoapply->error.' '.implode(', ', $discounttoapply->errors));
+		}
 	}
 
 	$invoice->fetch($invoiceid);
 	$remaintopay = $invoice->getRemainToPay();
-	if (abs($remaintopay) < 0.001) {
+	if ($invoice->status == Facture::STATUS_VALIDATED && abs($remaintopay) < 0.001) {
 		$result = $invoice->setPaid($user);
 		if ($result < 0) {
+			$db->rollback();
 			return printresult(0, 'Set invoice paid', $invoice->error.' '.implode(', ', $invoice->errors));
 		}
 		$invoice->fetch($invoiceid);
 	}
-	return printresult(1, 'Consume discount into invoice '.$invoice->ref, 'remain='.price($invoice->getRemainToPay()).' status='.($invoice->paye ? 'paid' : 'open'));
+	$db->commit();
+	return printresult(1, 'Consume discount on invoice '.$invoice->ref, 'remain='.price($invoice->getRemainToPay()).' status='.($invoice->paye ? 'paid' : 'open'));
 }
 
 /**
@@ -1883,7 +2024,12 @@ function action_checksignature($params)
 	if ($checkbalance) {
 		printresult(1, 'Sum of invoiced (BILL_VALIDATE)', price($suminvoiced));
 		printresult(1, 'Sum of payments (PAYMENT_CUSTOMER_CREATE minus PAYMENT_CUSTOMER_DELETE)', price($sumpaid));
-		$nbko += printresult((abs($suminvoiced - $sumpaid) < 0.005), 'Balance: sum of payments = sum of invoiced');
+		if (abs($suminvoiced - $sumpaid) < 0.005) {
+			$nbko += printresult(1, 'Balance: sum of payments = sum of invoiced');
+		} else {
+			output('[WARN] Balance: sum of payments != sum of invoiced');
+			$nbko++;
+		}
 	}
 
 	foreach ($sumarray as $action => $total) {
@@ -1925,7 +2071,7 @@ function action_checkcashcontrol($params)
 
 	$nbko = 0;
 	$period = $cashcontrol->getPeriodStartAndEnd();
-	output("Cash control id=".$cashcontrol->id." period=".dol_print_date($period[0], 'day', 'gmt')." -> ".dol_print_date($period[1], 'dayhour', 'gmt')." UTC");
+	output("Cash control id=".$cashcontrol->id." period=".dol_print_date($period[0], 'dayhour', 'gmt')." -> ".dol_print_date($period[1], 'dayhour', 'gmt')." UTC");
 	output("Status: ".($cashcontrol->status ? "closed" : "draft"));
 	output("Amounts into the fence: cash=".price($cashcontrol->cash)." card=".price($cashcontrol->card)." cheque=".price($cashcontrol->cheque));
 	if (property_exists($cashcontrol, 'cash_lifetime')) {
@@ -2472,7 +2618,7 @@ function action_test4($params)
 	$newparams = $params;
 	$newparams['invoiceid'] = (string) $invoiceid;
 	$newparams['discountid'] = (string) $discountid;
-	$nbko += action_consumecreditnote($newparams);
+	$nbko += action_consumediscount($newparams);
 
 	// Check the invoice is closed
 	$nbko += checkInvoiceStatus($invoiceid, 'closed', '0');
@@ -2529,7 +2675,7 @@ function action_test5($params)
 	$newparams = $params;
 	$newparams['invoiceid'] = (string) $invoiceid;
 	$newparams['payment'] = 'cash';
-	$nbko += action_addpayment($newparams);
+	$nbko += action_createpayment($newparams);
 
 	// Check the log
 	$nbko += action_checksignature($params);
@@ -2783,12 +2929,10 @@ function getLastArchiveFile($module)
 // Get command line arguments (with a fallback for SAPI that does not provide argv)
 $argv = (isset($_SERVER['argv']) && is_array($_SERVER['argv'])) ? $_SERVER['argv'] : array();
 
-print "\n***** ".$script_file." (".$version.") pid=".dol_getmypid()." *****\n";
-dol_syslog($script_file." launched with arg ".implode(',', $argv));
-
 // Parse command line
 $action = '';
 $params = array();
+$badargument = '';
 for ($i = 1, $nbofargs = count($argv); $i < $nbofargs; $i++) {
 	$arg = $argv[$i];
 	if ($arg == '--help' || $arg == '-h' || $arg == 'help' || $arg == 'action=help') {
@@ -2808,7 +2952,27 @@ for ($i = 1, $nbofargs = count($argv); $i < $nbofargs; $i++) {
 		$action = $arg;
 		continue;
 	}
-	output("Error: bad syntax for argument ".$arg);
+	$badargument = $arg;
+	break;
+}
+
+// Print header. For business operations, we also show the unalterable log module currently enabled.
+$headermodule = '';
+if (in_array($action, array('createsale', 'createpayment', 'deletepayment', 'printticket', 'sendticket', 'createcreditnote', 'creatediscount', 'consumediscount', 'createcashcontrol', 'closecashcontrol'))) {
+	$arrayofenabledlogmodule = array();
+	if (isModEnabled('blockedlog')) {
+		$arrayofenabledlogmodule[] = 'blockedlog';
+	}
+	if (isModEnabled('blockedlogcert')) {
+		$arrayofenabledlogmodule[] = 'blockedlogcert';
+	}
+	$headermodule = (count($arrayofenabledlogmodule) > 0 ? implode(',', $arrayofenabledlogmodule) : 'none');
+}
+print "\n***** ".$script_file." (".$version.") pid=".dol_getmypid().($headermodule != '' ? " - unalterable log module: ".$headermodule : '')." *****\n";
+dol_syslog($script_file." launched with arg ".implode(',', $argv));
+
+if ($badargument != '') {
+	output("Error: bad syntax for argument ".$badargument);
 	exit(1);
 }
 
@@ -2837,12 +3001,13 @@ $handlers = array(
 	'resetcountry' => 'action_resetcountry',
 	'genfilelist' => 'action_genfilelist',
 	'createsale' => 'action_createsale',
-	'addpayment' => 'action_addpayment',
+	'createpayment' => 'action_createpayment',
 	'deletepayment' => 'action_deletepayment',
 	'printticket' => 'action_printticket',
 	'sendticket' => 'action_sendticket',
 	'createcreditnote' => 'action_createcreditnote',
-	'consumecreditnote' => 'action_consumecreditnote',
+	'creatediscount' => 'action_creatediscount',
+	'consumediscount' => 'action_consumediscount',
 	'createcashcontrol' => 'action_createcashcontrol',
 	'closecashcontrol' => 'action_closecashcontrol',
 	'checksignature' => 'action_checksignature',

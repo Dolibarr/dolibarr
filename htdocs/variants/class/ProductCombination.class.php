@@ -120,6 +120,18 @@ class ProductCombination
 	public $variation_ref_ext = '';
 
 	/**
+	 * Attributes of the combination, filled by the API to return the attribute value pairs
+	 * @var ProductCombination2ValuePair[]
+	 */
+	public $attributes;
+
+	/**
+	 * Stock per warehouse of the combination child product, filled by the API when stock is requested
+	 * @var array<int,stdClass>
+	 */
+	public $stock_warehouse;
+
+	/**
 	 * Error message
 	 * @var string
 	 */

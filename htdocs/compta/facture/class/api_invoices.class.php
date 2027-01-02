@@ -608,8 +608,12 @@ class Invoices extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->desc = sanitizeVal($request_data->desc, 'restricthtml');
-		$request_data->label = sanitizeVal($request_data->label);
+		if (isset($request_data->desc)) {
+			$request_data->desc = sanitizeVal($request_data->desc, 'restricthtml');
+		}
+		if (isset($request_data->label)) {
+			$request_data->label = sanitizeVal($request_data->label);
+		}
 
 		$invoiceline = new FactureLigne($this->db);
 		$result = $invoiceline->fetch($lineid);
@@ -621,33 +625,43 @@ class Invoices extends DolibarrApi
 			throw new RestException(403, 'Line does not belong to this invoice');
 		}
 
+		// A field absent from the request keeps the value of the line
+		$vatrate = $request_data->tva_tx ?? $invoiceline->tva_tx.(empty($invoiceline->vat_src_code) ? '' : ' ('.$invoiceline->vat_src_code.')');
+		$price = $request_data->subprice ?? 0;
+		$price_base_type = !empty($request_data->price_base_type) ? $request_data->price_base_type : 'HT';
+		if (!isset($request_data->subprice) && empty($request_data->multicurrency_subprice)) {
+			// No price sent: keep the price of the line, with tax if it was entered with tax
+			$price_base_type = $invoiceline->getPriceBaseType();
+			$price = (float) (($price_base_type == 'TTC') ? $invoiceline->subprice_ttc : $invoiceline->subprice);
+		}
+
 		$updateRes = $this->invoice->updateline(
 			$lineid,
-			$request_data->desc,
-			$request_data->subprice,
-			$request_data->qty,
-			$request_data->remise_percent,
-			$request_data->date_start,
-			$request_data->date_end,
-			$request_data->tva_tx,
-			$request_data->localtax1_tx,
-			$request_data->localtax2_tx,
-			$request_data->price_base_type ? $request_data->price_base_type : 'HT',
-			$request_data->info_bits,
-			$request_data->product_type,
-			$request_data->fk_parent_line,
+			$request_data->desc ?? $invoiceline->desc,
+			$price,
+			$request_data->qty ?? $invoiceline->qty,
+			$request_data->remise_percent ?? $invoiceline->remise_percent,
+			$request_data->date_start ?? $invoiceline->date_start,
+			$request_data->date_end ?? $invoiceline->date_end,
+			$vatrate,
+			$request_data->localtax1_tx ?? $invoiceline->localtax1_tx,
+			$request_data->localtax2_tx ?? $invoiceline->localtax2_tx,
+			$price_base_type,
+			$request_data->info_bits ?? $invoiceline->info_bits,
+			$request_data->product_type ?? $invoiceline->product_type,
+			$request_data->fk_parent_line ?? $invoiceline->fk_parent_line,
 			0,
-			$request_data->fk_fournprice,
-			$request_data->pa_ht,
-			$request_data->label,
-			$request_data->special_code,
-			$request_data->array_options,
-			$request_data->situation_percent,
-			$request_data->fk_unit,
-			$request_data->multicurrency_subprice,
+			$request_data->fk_fournprice ?? $invoiceline->fk_fournprice,
+			$request_data->pa_ht ?? $invoiceline->pa_ht,
+			$request_data->label ?? $invoiceline->label,
+			$request_data->special_code ?? $invoiceline->special_code,
+			$request_data->array_options ?? array(),
+			$request_data->situation_percent ?? $invoiceline->situation_percent,
+			$request_data->fk_unit ?? $invoiceline->fk_unit,
+			$request_data->multicurrency_subprice ?? 0,
 			0,
-			$request_data->ref_ext,
-			$request_data->rang
+			$request_data->ref_ext ?? $invoiceline->ref_ext,
+			$request_data->rang ?? $invoiceline->rang
 		);
 
 		if ($updateRes > 0) {
@@ -1022,6 +1036,19 @@ class Invoices extends DolibarrApi
 				continue;
 			}
 
+
+			if ($field == 'socid' && (int) $value > 0) {
+				$new_socid = (int) $value;
+				$thirdpartytmp = new Societe($this->db);
+				$new_thirdparty_result = $thirdpartytmp->fetch($new_socid);
+				if ($new_thirdparty_result < 1) {
+					throw new RestException(404, 'Thirdparty with id='.$new_socid.' not found or not allowed');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $new_socid)) {
+					throw new RestException(403, 'Access to new thirdparty='.$new_socid.' is not allowed for login '.DolibarrApiAccess::$user->login);
+				}
+			}
+
 			$this->invoice->$field = $this->_checkValForAPI($field, $value, $this->invoice);
 
 			// If cond reglement => update date lim reglement
@@ -1177,7 +1204,7 @@ class Invoices extends DolibarrApi
 			$request_data->situation_percent ?? 100,
 			$request_data->fk_prev_id ?? 0,
 			$request_data->fk_unit ?? null,
-			0,
+			$request_data->multicurrency_subprice ?? 0,
 			$request_data->ref_ext ?? ''
 		);
 

@@ -656,6 +656,11 @@ export function initAiAssistant(container) {
         return String(s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
     }
 
+    /** 'api_supplier_orders_update_line' reads 'supplier orders update line'. */
+    function humanizeToolName(name) {
+        return String(name || '').replace(/^api_/, '').replace(/_/g, ' ');
+    }
+
     /**
      * Render the attached-file chips above the input pill from attachedDocs,
      * optionally appending a transient spinner chip for a file being processed.
@@ -1648,18 +1653,17 @@ export function initAiAssistant(container) {
         // No outer <strong>: the question may itself contain **bold**, which
         // renderMarkdownLite turns into <strong> — nesting produces invalid HTML.
         let html = `<div style="font-weight:600">${renderMarkdownLite(question)}</div><input type="text" id="clarification-input" placeholder="${t('TypeResponse')}" style="width:100%; margin-top:10px; padding:8px; border:1px solid #ccc; border-radius:4px;">`;
+        const submit = () => {
+            const response = container.querySelector('#clarification-input').value;
+            if (response.trim()) {
+                const msg = chat.lastElementChild;
+                if (msg && msg.classList.contains('clarification')) msg.remove();
+                input.value = `${context}. ${response}`;
+                handleQuery();
+            }
+        };
         const actions = [
-            {
-                text: t('Submit'), class: 'primary', icon: 'fa-check', onclick: () => {
-                    const response = container.querySelector('#clarification-input').value;
-                    if (response.trim()) {
-                        const msg = chat.lastElementChild;
-                        if (msg && msg.classList.contains('clarification')) msg.remove();
-                        input.value = `${context}. ${response}`;
-                        handleQuery();
-                    }
-                }
-            },
+            { text: t('Submit'), class: 'primary', icon: 'fa-check', onclick: submit },
             {
                 text: t('Cancel'), icon: 'fa-times', onclick: () => {
                     const msg = chat.lastElementChild;
@@ -1670,7 +1674,10 @@ export function initAiAssistant(container) {
         ];
         appendMsg('clarification', html, actions);
         const clarInput = container.querySelector('#clarification-input');
-        if (clarInput) clarInput.focus();
+        if (clarInput) {
+            clarInput.focus();
+            clarInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+        }
     }
 
     // Several third parties fit a name the user wrote, and the privacy guard
@@ -2396,7 +2403,7 @@ export function initAiAssistant(container) {
 			return;
 		}
 		pendingIntent = originalIntent.arguments.original_intent;
-		const toolName = pendingIntent.tool || 'unknown tool';
+		const toolName = humanizeToolName(pendingIntent.tool) || 'unknown tool';
         // A write tool sends a full sentence describing what it would write; it
         // is the question itself, not a verb to slot into another sentence. More
         // than 2 words is a sentence too: a label may follow its final dot.
@@ -2410,7 +2417,7 @@ export function initAiAssistant(container) {
         }
         let html = `<div class="confirmation-dialog"><div class="confirmation-header"><i class="fas fa-question-circle"></i><strong>${t('confirmation')}</strong></div><div class="confirmation-body"><p>${messageHtml}</p>${details ? `<p class="confirmation-details">${escapeHtml(details)}</p>` : ''}</div></div>`;
         const actions = [
-            { text: t('YesProceed'), class: 'danger', icon: 'fa-check', onclick: () => confirmAction() },
+            { text: t('YesProceed'), class: 'primary', icon: 'fa-check', onclick: () => confirmAction() },
             { text: t('Cancel'), icon: 'fa-times', onclick: () => cancelAction() }
         ];
         appendMsg('confirmation', html, actions);
@@ -2441,7 +2448,7 @@ export function initAiAssistant(container) {
         if (confirmationRecognition) confirmationRecognition.abort();
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         confirmationRecognition = new SR();
-        confirmationRecognition.lang = 'en-US';
+        confirmationRecognition.lang = navigator.language || 'en-US';
         confirmationRecognition.onresult = (e) => { processConfirmationCommand(e.results[0][0].transcript); };
         // Voice error only, the action is not affected: say it, and ignore 'aborted' (raised by our own abort/stop).
         confirmationRecognition.onerror = (e) => {
@@ -2505,7 +2512,7 @@ export function initAiAssistant(container) {
 
     async function executePendingIntent() {
         if (!pendingIntent) return;
-        appendMsg('system', `<span class="fa fa-circle-notch fa-spin"></span> ${t('ExecutingTool')} ${pendingIntent.tool || ''}...`);
+        appendMsg('system', `<span class="fa fa-circle-notch fa-spin"></span> ${t('ExecutingTool')} ${escapeHtml(humanizeToolName(pendingIntent.tool))}...`);
         const loadingMsg = chat.lastElementChild;
         input.disabled = true;
 		// PendingIntent must be a real action tool, never a system tool.
@@ -2730,8 +2737,8 @@ export function initAiAssistant(container) {
             }).catch(() => { list.innerHTML = '<div class="opacitymedium ai-sidebar-empty">' + t('AIError') + '</div>'; });
         }, 150);
     }
-    // Collapsible: "<<" in the column hides it, the header history button
-    // brings it back; the choice is remembered per browser. Narrow screens
+    // Collapsible: "<<" in the column hides it, the history button at the left
+    // edge brings it back; the choice is remembered per browser. Narrow screens
     // start collapsed (the column would eat the chat).
     function setSidebarCollapsed(collapsed) {
         if (!sidebar) return;

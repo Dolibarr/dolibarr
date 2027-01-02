@@ -30,6 +30,7 @@ global $conf,$user,$langs,$db,$mysoc;
 //require_once 'PHPUnit/Autoload.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/contrat/class/contrat.class.php';
+require_once dirname(__FILE__).'/../../htdocs/core/class/workboardresponse.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -127,7 +128,7 @@ class ContratTest extends CommonClassTest
 
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
-		$this->assertNotEquals($localobject->date_creation, '');
+		$this->assertNotEquals('', $localobject->date_creation);
 
 		return $localobject;
 	}
@@ -231,5 +232,35 @@ class ContratTest extends CommonClassTest
 		print __METHOD__." id=".$id." result=".$result."\n";
 		$this->assertLessThan($result, 0);
 		return $result;
+	}
+
+	/**
+	 * testContratLoadBoardLateLink
+	 *
+	 * The late counter only has services with the status of the board, so its link must filter on that status too.
+	 *
+	 * @return	void
+	 */
+	public function testContratLoadBoardLateLink()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Contrat($db);
+
+		foreach (array('inactive' => '0', 'expired' => '4', 'active' => '4') as $mode => $status) {
+			$board = $localobject->load_board($user, $mode);
+			$this->assertInstanceOf('WorkboardResponse', $board);
+
+			$params = array();
+			parse_str((string) parse_url($board->url_late, PHP_URL_QUERY), $params);
+			print __METHOD__." mode=".$mode." url_late=".$board->url_late."\n";
+			$this->assertSame('late', $params['search_option'], 'Late filter of board '.$mode);
+			$this->assertArrayHasKey('search_status', $params, 'Status filter of board '.$mode);
+			$this->assertSame($status, $params['search_status'], 'Status filter of board '.$mode);
+		}
 	}
 }

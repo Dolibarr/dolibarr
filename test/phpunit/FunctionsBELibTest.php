@@ -50,13 +50,13 @@ class FunctionsBELibTest extends CommonClassTest
 	public function testdolBECalculateStructuredCommunication()
 	{
 		// Basic test
-		$this->assertEquals(dolBECalculateStructuredCommunication('00000000', '99'), '+++000/0000/00097+++');
+		$this->assertEquals('+++000/0000/00097+++', dolBECalculateStructuredCommunication('00000000', '99'));
 
 		// Test given in issue
-		$this->assertEquals(dolBECalculateStructuredCommunication('it-comp-25057', '0'), '+++200/0025/05702+++');
+		$this->assertEquals('+++200/0025/05702+++', dolBECalculateStructuredCommunication('it-comp-25057', '0'));
 
 		// Random test
-		$this->assertEquals(dolBECalculateStructuredCommunication('FA3698-5455', '0'), '+++203/6985/45505+++');
+		$this->assertEquals('+++203/6985/45505+++', dolBECalculateStructuredCommunication('FA3698-5455', '0'));
 	}
 
 	/**

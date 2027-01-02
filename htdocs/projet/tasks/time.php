@@ -326,9 +326,15 @@ if (($action == 'updateline' || $action == 'updatesplitline') && !$cancel && $us
 			if (GETPOSTISSET("userid_line")) {
 				$object->timespent_fk_user = GETPOSTINT("userid_line");
 			}
-			$object->timespent_fk_product = GETPOSTINT("fk_product");
-			$object->timespent_invoiceid = GETPOSTINT("invoiceid");
-			$object->timespent_invoicelineid = GETPOSTINT("invoicelineid");
+			// The fields of hidden columns are not posted: keep the stored values then.
+			if (GETPOSTISSET("fk_product")) {
+				$object->timespent_fk_product = GETPOSTINT("fk_product");
+			}
+			// The line belongs to the invoice: a changed invoice without a posted line must not keep the old one.
+			if (GETPOSTISSET("invoiceid")) {
+				$object->timespent_invoiceid = GETPOSTINT("invoiceid");
+				$object->timespent_invoicelineid = GETPOSTINT("invoicelineid");
+			}
 
 			$result = 0;
 			if ((in_array($timespentoldowner, $childids) || $user->hasRight('projet', 'all', 'creer')) && (in_array($object->timespent_fk_user, $childids) || $user->hasRight('projet', 'all', 'creer'))) {
@@ -365,9 +371,15 @@ if (($action == 'updateline' || $action == 'updatesplitline') && !$cancel && $us
 			if (GETPOSTISSET("userid_line")) {
 				$object->timespent_fk_user = GETPOSTINT("userid_line");
 			}
-			$object->timespent_fk_product = GETPOSTINT("fk_product");
-			$object->timespent_invoiceid = GETPOSTINT("invoiceid");
-			$object->timespent_invoicelineid = GETPOSTINT("invoicelineid");
+			// The fields of hidden columns are not posted: keep the stored values then.
+			if (GETPOSTISSET("fk_product")) {
+				$object->timespent_fk_product = GETPOSTINT("fk_product");
+			}
+			// The line belongs to the invoice: a changed invoice without a posted line must not keep the old one.
+			if (GETPOSTISSET("invoiceid")) {
+				$object->timespent_invoiceid = GETPOSTINT("invoiceid");
+				$object->timespent_invoicelineid = GETPOSTINT("invoicelineid");
+			}
 
 			$result = 0;
 
@@ -1144,7 +1156,7 @@ if (($id > 0 || !empty($ref)) || $projectidforalltimes > 0 || $allprojectforuser
 
 			$morehtmlref = '<div class="refidno">';
 			// Title
-			$morehtmlref .= '<span class="banner-object-name-alias">'.$projectstatic->title.'</span>';
+			$morehtmlref .= '<span class="banner-object-name-alias">'.dolPrintLabel($projectstatic->title).'</span>';
 			// Thirdparty
 			if (!empty($projectstatic->thirdparty->id) && $projectstatic->thirdparty->id > 0) {
 				$morehtmlref .= '<br>' . $projectstatic->thirdparty->getNomUrl(1, 'project');

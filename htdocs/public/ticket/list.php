@@ -333,6 +333,10 @@ if ($action == "view_ticketlist") {
 			$sortorder = 'DESC';
 		}
 
+		$sortfilterresult = $extrafields->filterSortField($sortfield, $sortorder, $object->table_element, 'ef.');
+		$sortfield = $db->sanitize($sortfilterresult['sortfield']);
+		$sortorder = $db->sanitize($sortfilterresult['sortorder']);
+
 		$limit = $conf->liste_limit;
 
 		$page = GETPOSTISSET('pageplusone') ? (GETPOSTINT('pageplusone') - 1) : GETPOSTINT("page");
@@ -617,7 +621,7 @@ if ($action == "view_ticketlist") {
 						print '<td class="nowraponall">';
 						print '<a rel="nofollow" href="javascript:viewticket(\''.dol_escape_js($obj->track_id).'\',\''.dol_escape_js($_SESSION['email_customer']).'\');">';
 						print img_picto('', 'ticket', 'class="paddingrightonly"');
-						print $obj->ref;
+						print dol_escape_htmltag($obj->ref);
 						print '</a>';
 						print '</td>';
 					}
@@ -626,7 +630,7 @@ if ($action == "view_ticketlist") {
 					if (!empty($arrayfields['t.subject']['checked'])) {
 						print '<td>';
 						print '<a rel="nofollow" href="javascript:viewticket(\''.dol_escape_js($obj->track_id).'\',\''.dol_escape_js($_SESSION['email_customer']).'\');">';
-						print $obj->subject;
+						print dol_escape_htmltag($obj->subject);
 						print '</a>';
 						print '</td>';
 					}
@@ -634,21 +638,21 @@ if ($action == "view_ticketlist") {
 					// Type
 					if (!empty($arrayfields['type.code']['checked'])) {
 						print '<td>';
-						print $obj->type_label;
+						print dol_escape_htmltag($obj->type_label);
 						print '</td>';
 					}
 
 					// Category
 					if (!empty($arrayfields['category.code']['checked'])) {
 						print '<td>';
-						print $obj->category_label;
+						print dol_escape_htmltag($obj->category_label);
 						print '</td>';
 					}
 
 					// Severity
 					if (!empty($arrayfields['severity.code']['checked'])) {
 						print '<td>';
-						print $obj->severity_label;
+						print dol_escape_htmltag($obj->severity_label);
 						print '</td>';
 					}
 

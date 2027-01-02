@@ -682,6 +682,8 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				migrate_rename_directories($db, $langs, $conf, '/banque', '/bank');
 
 				migrate_blockedlog_add_end_file();
+
+				migrate_ticket_private_message_files();
 			}
 		}
 
@@ -5837,6 +5839,105 @@ function migrate_blockedlog_add_hmac_key()
 
 	$db->commit();
 
+	print '</td></tr>';
+	return 1;
+}
+
+/**
+ * Link files of old private ticket messages to their event.
+ * Files attached to a message created when its code was not yet into the list of codes that link
+ * files to the event (see Ticket::createMessage()) were recorded with agenda_id NULL, so they were
+ * forgotten by the protection that hides files of private messages from external users.
+ * They are found back with the same heuristics than the one formerly used into dolGetTicketHiddenFiles():
+ * same ticket, same author, private message, and message recorded into the 120 seconds after the file.
+ *
+ * @return	int						1 if OK, <0 if KO
+ */
+function migrate_ticket_private_message_files()
+{
+	global $db, $langs;
+
+	$error = 0;
+	$nbupdated = 0;
+
+	print '<tr class="trforrunsql"><td colspan="4">';
+	print '<b>'.$langs->trans('MigrationTicketPrivateMessageFiles')."</b>:\n";
+
+	$db->begin();
+
+	// List of files of tickets recorded without link to their message
+	$sql = "SELECT rowid, src_object_id, fk_user_c, date_c FROM ".MAIN_DB_PREFIX."ecm_files";
+	$sql .= " WHERE src_object_type = 'ticket' AND (agenda_id IS NULL OR agenda_id = 0)";
+	$sql .= " AND description = 'File saved by copyFilesForTicket'";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		$error++;
+	} else {
+		$listoffiles = array();
+		while ($obj = $db->fetch_object($resql)) {
+			$listoffiles[] = $obj;
+		}
+		$db->free($resql);
+
+		if (count($listoffiles) > 0) {
+			// List of private messages of tickets, indexed by ticket id and author
+			$sql = "SELECT id, fk_element, fk_user_author, datec FROM ".MAIN_DB_PREFIX."actioncomm";
+			$sql .= " WHERE elementtype = 'ticket' AND code LIKE 'TICKET_MSG_PRIVATE%'";
+			$resql = $db->query($sql);
+			if (!$resql) {
+				$error++;
+			} else {
+				$messagesbykey = array();
+				while ($obj = $db->fetch_object($resql)) {
+					$messagesbykey[$obj->fk_element.'-'.$obj->fk_user_author][] = $obj;
+				}
+				$db->free($resql);
+
+				// Found the message of each file and group the files by message to update
+				$rowidsbymessage = array();
+				foreach ($listoffiles as $file) {
+					$key = $file->src_object_id.'-'.$file->fk_user_c;
+					if (empty($messagesbykey[$key])) {
+						continue;
+					}
+					$filedate = (int) $db->jdate($file->date_c);
+					$bestid = 0;
+					$bestdelay = -1;
+					foreach ($messagesbykey[$key] as $msg) {
+						$delay = (int) $db->jdate($msg->datec) - $filedate;
+						if ($delay >= 0 && $delay <= 120 && ($bestdelay < 0 || $delay < $bestdelay)) {
+							$bestdelay = $delay;
+							$bestid = (int) $msg->id;
+						}
+					}
+					if ($bestid > 0) {
+						$rowidsbymessage[$bestid][] = (int) $file->rowid;
+					}
+				}
+
+				foreach ($rowidsbymessage as $msgid => $rowids) {
+					$sql = "UPDATE ".MAIN_DB_PREFIX."ecm_files SET agenda_id = ".((int) $msgid);
+					$sql .= " WHERE rowid IN (".$db->sanitize(implode(',', $rowids)).")";
+					if (!$db->query($sql)) {
+						$error++;
+					} else {
+						$nbupdated += count($rowids);
+					}
+				}
+			}
+		}
+	}
+
+	if ($error) {
+		$db->rollback();
+		print $langs->trans('Error')."\n";
+		print '</td></tr>';
+		return -1;
+	}
+
+	$db->commit();
+
+	print ($nbupdated > 0 ? $langs->trans('Done').' ('.$nbupdated.')' : $langs->trans('NothingToDo'))."\n";
 	print '</td></tr>';
 	return 1;
 }
