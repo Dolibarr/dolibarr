@@ -378,6 +378,7 @@ if ($massaction == 'presend') {
 				} elseif ($objecttmp->element == 'contact') {
 					$thirdpartyid = $objecttmp->id;
 				} elseif ($objecttmp->element == 'expensereport') {
+					// fk_user_author is declared in the ExpenseReport child class: @phan-suppress-next-line PhanUndeclaredProperty
 					$thirdpartyid = $objecttmp->fk_user_author;
 				}
 				if (empty($thirdpartyid)) {

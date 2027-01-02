@@ -567,7 +567,7 @@ if (!empty($id) || !empty($ref)) {
 					if ($prodattr->fetch((int) $explode[0]) <= 0 || $prodattr_val->fetch((int) $explode[1]) <= 0) {
 						continue;
 					}
-					$toprint[] = '<li class="select2-search-choice-dolibarr noborderoncategories" style="background: #ddd;">' . $prodattr->label.' : '.$prodattr_val->value .
+					$toprint[] = '<li class="select2-search-choice-dolibarr noborderoncategories" style="background: #ddd;">' . dol_escape_htmltag($prodattr->label).' : '.dol_escape_htmltag($prodattr_val->value) .
 						' <a class="reposition" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=create&subaction=delete&feature='.urlencode($feature).'">' . img_delete() . '</a></li>';
 				}
 				$listofvariantselected .= '<div class="select2-container-multi-dolibarr" style="width: 90%;"><ul class="select2-choices-dolibarr">' . implode(' ', $toprint) . '</ul></div>';
@@ -609,7 +609,7 @@ if (!empty($id) || !empty($ref)) {
 					attribute: variants_available[<?php echo $pc2v->fk_prod_attr ?>],
 					value: {
 						id: <?php echo $pc2v->fk_prod_attr_val ?>,
-						label: '<?php echo $prodattr_val->value ?>'
+						label: '<?php echo dol_escape_js($prodattr_val->value, 1) ?>'
 					}
 				};
 				<?php
@@ -749,7 +749,7 @@ if (!empty($id) || !empty($ref)) {
 						$result1 = $prodattr->fetch($pc2v->fk_prod_attr);
 						$result2 = $prodattr_val->fetch($pc2v->fk_prod_attr_val);
 						if ($result1 > 0 && $result2 > 0) {
-							print $prodattr->label.' : '.$prodattr_val->value.'<br>';
+							print dol_escape_htmltag($prodattr->label).' : '.dol_escape_htmltag($prodattr_val->value).'<br>';
 							// TODO Add delete link
 						}
 					} ?>

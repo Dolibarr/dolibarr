@@ -333,6 +333,10 @@ if ($action == "view_ticketlist") {
 			$sortorder = 'DESC';
 		}
 
+		$sortfilterresult = $extrafields->filterSortField($sortfield, $sortorder, $object->table_element, 'ef.');
+		$sortfield = $db->sanitize($sortfilterresult['sortfield']);
+		$sortorder = $db->sanitize($sortfilterresult['sortorder']);
+
 		$limit = $conf->liste_limit;
 
 		$page = GETPOSTISSET('pageplusone') ? (GETPOSTINT('pageplusone') - 1) : GETPOSTINT("page");

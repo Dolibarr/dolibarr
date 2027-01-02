@@ -1738,7 +1738,7 @@ function getAiChatAssistantHtml($mode = 'page', $openconversation = 0)
 	}
 
 	// Chat History
-	$out .= '<div id="chat-history" class="chat-history">';
+	$out .= '<div id="chat-history" class="chat-history" role="log" aria-live="polite" aria-relevant="additions">';
 	if ($mode === 'popover') {
 		// Compact greeting line for the narrow popover
 		$out .= '<div class="msg system">'.$langs->trans("AIWelcomeMessage").'</div>';

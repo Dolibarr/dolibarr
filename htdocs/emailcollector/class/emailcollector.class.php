@@ -2204,6 +2204,7 @@ class EmailCollector extends CommonObject
 						$attachments = array();
 					}
 				} else {
+					imap_gc($connection, IMAP_GC_TEXTS); // Free the cached content of the previous email, or the content of all emails stays in memory until the end of collect
 					$getMsg = $this->getmsg($connection, $imapemail); // This set global var $charset, $htmlmsg, $plainmsg, $attachments
 					if ($getMsg < 0) {
 						// We can't read this email. We do not stop the collect, so the other emails are still processed and moved,
