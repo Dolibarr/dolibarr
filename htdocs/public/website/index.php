@@ -187,6 +187,24 @@ if (empty($pageref)) {
 		$pageref = (string) $objectpage->ref;
 	}
 }
+
+// Security: If page is offline (draft) or does not exists, we return a 404.
+// Note: The check of websitepage->status into core/website.inc.php is bypassed when the page
+// is served by this public wrapper (constant USEDOLIBARRSERVER is defined), so we must check it here.
+if ($pageid != 'css' && !preg_match('/^_(library|service)_page_/', $pageref)) {
+	if (!isset($objectpage) || !is_object($objectpage)) {
+		require_once DOL_DOCUMENT_ROOT.'/website/class/websitepage.class.php';
+		$objectpage = new WebsitePage($db);
+		$result = $objectpage->fetch($pageid);
+	}
+	if (!is_object($objectpage) || empty($objectpage->status)) {
+		// Return header 404
+		header($_SERVER["SERVER_PROTOCOL"]." 404 Not Found", true, 404);
+
+		include DOL_DOCUMENT_ROOT.'/public/error-404.php';
+		exit;
+	}
+}
 if (preg_match('/^_(library|service)_page_/', $pageref)) {
 	$originalcontentonly = 1;
 }
