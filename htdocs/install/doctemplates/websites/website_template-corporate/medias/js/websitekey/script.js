@@ -31,8 +31,8 @@
 
 
 	$(function () {
-		/* Set to tru if we are in edit mode to disable some dynamic features */
-		var isEditMode = false;
+		/* Set to true if we are in edit mode to disable some dynamic features (on public pages, contenteditable is always "false") */
+		var isEditMode = $("[contenteditable]").not("[contenteditable='false']").length > 0;
 
 
 		/**
@@ -273,7 +273,7 @@
 					.end();
 
 				s.swiper({
-					autoplay: s.attr('data-autoplay') ? s.attr('data-autoplay') === "false" ? undefined : s.attr('data-autoplay') : 5000,
+					autoplay: isEditMode ? undefined : s.attr('data-autoplay') ? s.attr('data-autoplay') === "false" ? undefined : s.attr('data-autoplay') : 5000,
 					direction: s.attr('data-direction') ? s.attr('data-direction') : "horizontal",
 					effect: s.attr('data-slide-effect') ? s.attr('data-slide-effect') : "slide",
 					speed: s.attr('data-slide-speed') ? s.attr('data-slide-speed') : 600,
@@ -508,7 +508,7 @@
 		 * jQuery Count To
 		 * @description Enables Count To plugin
 		 */
-		if (plugins.counter.length) {
+		if (plugins.counter.length && !isEditMode) {
 			var i;
 
 			for (i = 0; i < plugins.counter.length; i++) {

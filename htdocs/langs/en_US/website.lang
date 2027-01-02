@@ -439,7 +439,9 @@ contact=Contact
 memberArea=Member Area
 noCompanyInfoSlogan=No company information defined
 noCompanyInfoDescription=No company %s provided. Please update it in Company & Organization settings.
+NoEventDescription=This event has no description yet. Please fill in the description of the event to present it here.
 highlights=Highlights
+SomeFigures=Some figures
 volunteer=Volunteer
 member=Member
 fundsCollected=Funds Collected
@@ -525,7 +527,7 @@ ImportOfWebsiteTemplateIncludingPHPIsAllowedIf=Import of website templates using
 ImportOfWebsiteTemplateIncludingPHPIsDisabled=Import of website templates using dynamic content in PHP need to have $dolibarr_website_allow_custom_php set to 1 or 2 in conf.php to be allowed.
 CurrentPageVersion=Current page
 ListOfPageVersions=List of archived versions of page (a backup file of page is created each time you save a change, for example on the HTML source)
-EditInLineAllowedAreas=In mode Edit inline, the tags with contenteditable="true", an id and no PHP code inside can be changed and are saved when you leave them. Text formatting (bold, color, font size...), links, paragraphs, titles and lists are allowed, images and other HTML can only be changed in the HTML source.
+EditInLineAllowedAreas=In "edit inline" mode, HTML tags that have a `contenteditable="true"` attribute and an `id`, and which contain no PHP code, can be modified; changes are saved when you move out of these elements. Text formatting (bold, color, font size, etc.), links, paragraphs, headings, and lists are permitted; however, images and other HTML elements can only be modified by editing the HTML source code.
 ErrorEditInlineElementNoId=This element has contenteditable="true" but no id, so it can not be edited inline.
 ErrorEditInlineElementNotFound=No element with id %s and contenteditable="true" was found in the source of the page.
 ErrorEditInlineElementNotUnique=The id %s is used by several elements with contenteditable="true" in the source of the page.

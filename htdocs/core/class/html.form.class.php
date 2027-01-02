@@ -2201,7 +2201,8 @@ class Form
 			$sql .= " AND s.rowid = sc.fk_soc AND sc.fk_user = " . ((int) $user->id);
 		}
 		if (getDolGlobalString('COMPANY_HIDE_INACTIVE_IN_COMBOBOX')) {
-			$sql .= " AND s.status <> 0";
+			// Keep the already selected third party, otherwise saving an edit form would lose the link
+			$sql .= " AND (s.status <> 0".(empty($selected) ? "" : " OR s.rowid IN (".$this->db->sanitize(implode(',', array_map('intval', $selected))).")").")";
 		}
 		if (!empty($excludeids)) {
 			$sql .= " AND s.rowid NOT IN (" . $this->db->sanitize(implode(',', $excludeids)) . ")";
@@ -2466,7 +2467,8 @@ class Form
 			$sql .= " AND sp.fk_soc = " . ((int) $socid);
 		}
 		if (getDolGlobalString('CONTACT_HIDE_INACTIVE_IN_COMBOBOX')) {
-			$sql .= " AND sp.statut <> 0";
+			// Keep the already selected contacts, otherwise saving an edit form would lose the link
+			$sql .= " AND (sp.statut <> 0".(empty($selected) ? "" : " OR sp.rowid IN (".$this->db->sanitize(implode(',', array_map('intval', $selected))).")").")";
 		}
 		// filter user access
 		if (!$user->hasRight('societe', 'client', 'voir') && !$user->socid) {
@@ -2554,7 +2556,7 @@ class Form
 					$contactstatic->id = $obj->rowid;
 					$contactstatic->lastname = $obj->lastname;
 					$contactstatic->firstname = $obj->firstname;
-					if ($obj->statut == 1) {
+					if ($obj->statut == 1 || in_array($obj->rowid, $selected)) {
 						$tmplabel = '';
 						if ($htmlname != 'none') {
 							$disabled = 0;
