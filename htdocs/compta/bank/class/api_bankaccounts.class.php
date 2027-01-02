@@ -688,6 +688,211 @@ class BankAccounts extends DolibarrApi
 	}
 
 	/**
+	 * List the category IDs assigned to an account line.
+	 *
+	 * @param int $id           ID of account
+	 * @param int $line_id      ID of account line
+	 * @return int[]            Category IDs
+	 * @throws RestException
+	 *
+	 * @url GET {id}/lines/{line_id}/categories
+	 */
+	public function getLineCategories($id, $line_id)
+	{
+		$this->checkLineCategoryAccess($id, 'lire');
+		$this->checkCategoryLine($id, $line_id);
+
+		return $this->fetchLineCategoryIds($line_id);
+	}
+
+	/**
+	 * Replace the categories assigned to an account line.
+	 *
+	 * @param int   $id           ID of account
+	 * @param int   $line_id      ID of account line
+	 * @param array $request_data Request body with a categories list, e.g. {"categories": [12, 34]}. Pass an empty list to remove all categories.
+	 * @phpstan-param ?array<string,mixed> $request_data
+	 * @phan-param ?array<string,mixed> $request_data
+	 * @return int[]              Assigned category IDs
+	 * @throws RestException
+	 *
+	 * @url PUT {id}/lines/{line_id}/categories
+	 */
+	public function setLineCategories($id, $line_id, $request_data = null)
+	{
+		$this->checkLineCategoryAccess($id, 'modifier');
+		$categories = $request_data['categories'] ?? null;
+		if (!is_array($categories) || array_values($categories) !== $categories) {
+			throw new RestException(400, 'categories must be a list of positive integer IDs');
+		}
+		if (!$categories && stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') === 0) {
+			// Restler decodes both an empty JSON object and an empty list as an empty PHP array.
+			$body = json_decode((string) file_get_contents('php://input'));
+			if (!is_array($body->categories ?? null)) {
+				throw new RestException(400, 'categories must be a list of positive integer IDs');
+			}
+		}
+
+		$categoryIds = array();
+		foreach ($categories as $categoryId) {
+			if (!is_int($categoryId) || $categoryId <= 0) {
+				throw new RestException(400, 'categories must be a list of positive integer IDs');
+			}
+			$categoryIds[$categoryId] = $categoryId;
+		}
+		sort($categoryIds, SORT_NUMERIC);
+
+		if (!$this->db->begin()) {
+			throw new RestException(503, 'Error when starting category update');
+		}
+		try {
+			// Serialize category replacements and check ownership after acquiring the line lock.
+			$this->checkCategoryLine($id, $line_id, true);
+
+			if ($categoryIds) {
+				$sql = "SELECT c.rowid FROM ".$this->db->prefix()."categorie AS c";
+				$sql .= " WHERE c.rowid IN (".implode(',', $categoryIds).")";
+				$sql .= $this->lineCategoryScope();
+				$sql .= " FOR UPDATE";
+				$result = $this->db->query($sql);
+				if (!$result) {
+					throw new RestException(503, 'Error when checking categories');
+				}
+				$count = $this->db->num_rows($result);
+				$this->db->free($result);
+				if ($count !== count($categoryIds)) {
+					throw new RestException(400, 'One or more bank transaction categories are invalid');
+				}
+			}
+
+			$currentIds = $this->fetchLineCategoryIds($line_id, true);
+			$removedIds = array_diff($currentIds, $categoryIds);
+			if ($removedIds) {
+				$sql = "DELETE FROM ".$this->db->prefix()."category_bankline WHERE lineid = ".((int) $line_id);
+				$sql .= " AND fk_categ IN (".implode(',', $removedIds).")";
+				if (!$this->db->query($sql)) {
+					throw new RestException(503, 'Error when removing bank transaction categories');
+				}
+			}
+
+			$values = array();
+			foreach (array_diff($categoryIds, $currentIds) as $categoryId) {
+				$values[] = "(".((int) $line_id).", ".((int) $categoryId).")";
+			}
+			if ($values) {
+				$sql = "INSERT INTO ".$this->db->prefix()."category_bankline (lineid, fk_categ) VALUES ".implode(', ', $values);
+				if (!$this->db->query($sql)) {
+					throw new RestException(503, 'Error when assigning bank transaction categories');
+				}
+			}
+			if (!$this->db->commit()) {
+				throw new RestException(503, 'Error when saving bank transaction categories');
+			}
+		} catch (RestException $e) {
+			$this->db->rollback();
+			throw $e;
+		}
+
+		return $categoryIds;
+	}
+
+	/**
+	 * Check access to categories on a bank account.
+	 *
+	 * @param int    $id          ID of account
+	 * @param string $permission  Required bank permission
+	 * @return void
+	 * @throws RestException
+	 */
+	private function checkLineCategoryAccess($id, $permission)
+	{
+		$user = DolibarrApiAccess::$user;
+		if (!isModEnabled('category') || !$user->hasRight('categorie', 'lire') || !$user->hasRight('banque', $permission)) {
+			throw new RestException(403);
+		}
+
+		$account = new Account($this->db);
+		if ($account->fetch($id) <= 0) {
+			throw new RestException(404, 'account not found');
+		}
+		if (!self::_checkAccessToResource('banque', $account->id, 'bank_account&bank_account')) {
+			throw new RestException(403);
+		}
+	}
+
+	/**
+	 * Check that a line belongs to the account, optionally locking the row for replacement.
+	 *
+	 * @param int  $id          ID of account
+	 * @param int  $line_id     ID of account line
+	 * @param bool $lock        Lock the line within an open transaction
+	 * @return void
+	 * @throws RestException
+	 */
+	private function checkCategoryLine($id, $line_id, $lock = false)
+	{
+		$sql = "SELECT b.rowid FROM ".$this->db->prefix()."bank AS b";
+		$sql .= " WHERE b.rowid = ".((int) $line_id)." AND b.fk_account = ".((int) $id);
+		if ($lock) {
+			$sql .= " FOR UPDATE";
+		}
+		$result = $this->db->query($sql);
+		if (!$result) {
+			throw new RestException(503, 'Error when reading account line');
+		}
+		$line = $this->db->fetch_object($result);
+		$this->db->free($result);
+		if (!$line) {
+			throw new RestException(404, 'account line not found');
+		}
+	}
+
+	/**
+	 * Get the SQL filter for visible bank transaction categories (alias c).
+	 *
+	 * @return string SQL filter
+	 */
+	private function lineCategoryScope()
+	{
+		$categorie = new Categorie($this->db);
+		$types = $categorie->getMapId();
+
+		return " AND c.type = ".((int) $types[Categorie::TYPE_BANK_LINE])." AND c.entity IN (".getEntity('category').")";
+	}
+
+	/**
+	 * Read the visible category IDs already linked to a line.
+	 *
+	 * @param int  $line_id     ID of account line
+	 * @param bool $lock        Lock existing associations within an open transaction
+	 * @return int[]            Category IDs
+	 * @throws RestException
+	 */
+	private function fetchLineCategoryIds($line_id, $lock = false)
+	{
+		$sql = "SELECT c.rowid FROM ".$this->db->prefix()."categorie AS c";
+		$sql .= " INNER JOIN ".$this->db->prefix()."category_bankline AS cl ON cl.fk_categ = c.rowid";
+		$sql .= " WHERE cl.lineid = ".((int) $line_id);
+		$sql .= $this->lineCategoryScope();
+		$sql .= " ORDER BY c.rowid";
+		if ($lock) {
+			$sql .= " FOR UPDATE";
+		}
+		$result = $this->db->query($sql);
+		if (!$result) {
+			throw new RestException(503, 'Error when reading bank transaction categories');
+		}
+
+		$categoryIds = array();
+		while ($category = $this->db->fetch_object($result)) {
+			$categoryIds[] = (int) $category->rowid;
+		}
+		$this->db->free($result);
+
+		return $categoryIds;
+	}
+
+	/**
 	 * Get the detail of a given line of the bank account.
 	 *
 	 * @param 	int 			$line_id 	ID of the account line
