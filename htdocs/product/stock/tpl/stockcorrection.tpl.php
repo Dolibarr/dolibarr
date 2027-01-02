@@ -257,6 +257,18 @@ if (isModEnabled('project')) {
 }
 print '</tr>';
 
+// Date of movement, only with the hidden option STOCK_ALLOW_UNSTABLE_PAST_VALUES: defaults to now, can be set
+// in the past to record a late correction (a stock at a past date then changes afterwards).
+if (getDolGlobalString('STOCK_ALLOW_UNSTABLE_PAST_VALUES')) {
+	$datemovementselected = (GETPOSTISSET('datemovementday') ? GETPOSTDATE('datemovement', 'getpost') : dol_now());
+	print '<tr>';
+	print '<td>'.$langs->trans("DateMovement").'</td>';
+	print '<td colspan="3">';
+	print $form->selectDate($datemovementselected, 'datemovement', 1, 1, 0, '', 1, 1);
+	print '</td>';
+	print '</tr>';
+}
+
 // Label for movement of id of inventory
 $valformovementlabel = ((GETPOST("label") && (GETPOST('label') != $langs->trans("MovementCorrectStock", ''))) ? GETPOST("label") : $langs->trans("MovementCorrectStock", $productref));
 print '<tr>';
