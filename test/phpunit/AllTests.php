@@ -482,6 +482,8 @@ class AllTests
 
 		require_once dirname(__FILE__).'/MemoTest.php';
 		$suite->addTestSuite('MemoTest');
+		require_once dirname(__FILE__).'/ConfTest.php';
+		$suite->addTestSuite('ConfTest');
 
 		require_once dirname(__FILE__).'/AccountancySystemTest.php';
 		$suite->addTestSuite('AccountancySystemTest');
