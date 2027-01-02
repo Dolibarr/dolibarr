@@ -502,6 +502,40 @@ function onlinePaymentSessionPurge($datelimit)
 }
 
 /**
+ * Check if a transaction of an online payment service was already used to record a payment (customer payment, donation or membership subscription).
+ * A subscription can be recorded without any payment line, the id of the transaction is then only found into its note.
+ *
+ * @param 	string		$ext_payment_id		Id of the transaction on the payment platform ('pi_...')
+ * @return 	int								1 if already recorded, 0 if not, -1 if error
+ */
+function onlinePaymentIsRecorded($ext_payment_id)
+{
+	global $db;
+
+	if ((string) $ext_payment_id === '') {
+		return 0;
+	}
+
+	// The id can be stored alone or with the format 'pi_...:cus_...@pk_...'
+	$sqlwhere = " WHERE ext_payment_id = '".$db->escape($ext_payment_id)."'";
+	$sqlwhere .= " OR ext_payment_id LIKE '".$db->escape($db->escapeforlike($ext_payment_id)).":%'";
+
+	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."paiement".$sqlwhere;
+	$sql .= " UNION SELECT rowid FROM ".MAIN_DB_PREFIX."payment_donation".$sqlwhere;
+	$sql .= " UNION SELECT rowid FROM ".MAIN_DB_PREFIX."subscription";
+	$sql .= " WHERE note LIKE '%".$db->escape($db->escapeforlike($ext_payment_id))."%'";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		dol_syslog(__FUNCTION__." SQL Error on SELECT: ".$db->lasterror(), LOG_ERR);
+		return -1;
+	}
+	$num = $db->num_rows($resql);
+	$db->free($resql);
+
+	return $num > 0 ? 1 : 0;
+}
+
+/**
  * Create a bank account for an online payment service and set it as the bank account of the service, if module Bank is enabled
  * and no bank account is set yet. An existing account with the same ref is reused. Called when the payment module is enabled.
  *
