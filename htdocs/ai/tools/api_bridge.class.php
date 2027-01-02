@@ -9428,13 +9428,16 @@ class ToolApiBridge extends McpTool
 					$message = 'Access denied or resource error (HTTP '.($code > 0 ? $code : 500).').';
 				}
 				if (strpos($message, 'Error when validating parameter sqlfilters') === 0) {
-					// The API's own wording ("Bad syntax of the search string: ...")
-					// shows the user a query they never wrote: say what went wrong
-					// and what to do instead.
+					// Keep the guidance, then add the API detail after the "->"
+					// separator so the caller can fix its filter and retry.
 					global $langs;
 					dol_syslog(get_class($this).'::execute '.$name.' '.$message, LOG_WARNING);
 					$langs->load('other');
+					$parts = explode('->', $message, 2);
 					$message = $langs->transnoentitiesnoconv('AIBadSearchFilter');
+					if (count($parts) === 2 && trim($parts[1]) !== '') {
+						$message .= ' '.trim($parts[1]);
+					}
 				} elseif (in_array($code, array(401, 403, 404), true)) {
 					// The API answers in English ("Workstation not found"): show the
 					// user a message in their language, the API wording goes to the log.
