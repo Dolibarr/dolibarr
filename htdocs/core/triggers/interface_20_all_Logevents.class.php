@@ -45,7 +45,9 @@ class InterfaceLogevents extends DolibarrTriggers
 		'USER_DELETE' => 'UserDeleted',
 		'USERGROUP_CREATE' => 'NewGroupCreated',
 		'USERGROUP_MODIFY' => 'GroupModified',
-		'USERGROUP_DELETE' => 'GroupDeleted'
+		'USERGROUP_DELETE' => 'GroupDeleted',
+		'MODULE_ENABLE' => 'ModuleEnabledEvent',
+		'MODULE_DISABLE' => 'ModuleDisabledEvent'
 	);
 	/**
 	 * @var string	Label
@@ -151,6 +153,10 @@ class InterfaceLogevents extends DolibarrTriggers
 		$this->event_label = $this->event_desc = $key_text;
 		if (property_exists($object, 'login')) {
 			$this->event_label .= ' : ' . $object->login;
+		}
+		if ($object instanceof DolibarrModules) {
+			// Keep the format "Key : param1 : param2" so the list of security events can translate it
+			$this->event_label = $this->event_desc = $key_text.' : '.$object->name.' : '.$object->getVersion(0);
 		}
 		if ($key_text == InterfaceLogevents::EVENT_ACTION_DICT['USER_ENABLEDISABLE']) { // TODO should be refactored using an object property for event data.
 			$object->statut ? $this->event_desc .= ' - disabled' : $this->event_desc .= ' - enabled';

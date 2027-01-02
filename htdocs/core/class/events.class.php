@@ -122,6 +122,8 @@ class Events // extends CommonObject
 		array('id' => 'USERGROUP_CREATE', 'test' => 1),
 		array('id' => 'USERGROUP_MODIFY', 'test' => 1),
 		array('id' => 'USERGROUP_DELETE', 'test' => 1),
+		array('id' => 'MODULE_ENABLE', 'test' => 1),
+		array('id' => 'MODULE_DISABLE', 'test' => 1),
 	);
 
 

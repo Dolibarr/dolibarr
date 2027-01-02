@@ -2,7 +2,7 @@
 /* Copyright (C) 2010 Laurent Destailleur  <eldy@users.sourceforge.net>
  * Copyright (C) 2023 Alexandre Janniaux   <alexandre.janniaux@gmail.com>
  * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -141,6 +141,71 @@ class AdminLibTest extends CommonClassTest
 		print __METHOD__." result=".$result."\n";
 		$this->assertEquals(1, $result, "Enable module modAPI");
 		$conf->setValues($db);
+	}
+
+	/**
+	 * testModuleActivationAuditEvents
+	 *
+	 * Enabling or disabling a module records a security audit event when this event is tracked,
+	 * and disabling a module that is not enabled records nothing.
+	 *
+	 * @return  void
+	 */
+	public function testModuleActivationAuditEvents()
+	{
+		global $conf, $db;
+
+		$oldenable = getDolGlobalString('MAIN_LOGEVENTS_MODULE_ENABLE');
+		$olddisable = getDolGlobalString('MAIN_LOGEVENTS_MODULE_DISABLE');
+		dolibarr_set_const($db, 'MAIN_LOGEVENTS_MODULE_ENABLE', '1', 'chaine', 0, '', $conf->entity);
+		dolibarr_set_const($db, 'MAIN_LOGEVENTS_MODULE_DISABLE', '1', 'chaine', 0, '', $conf->entity);
+
+		activateModule('modExpenseReport', 0);
+		$conf->setValues($db);
+
+		$nbenable = $this->countSecurityEvents('MODULE_ENABLE');
+		$nbdisable = $this->countSecurityEvents('MODULE_DISABLE');
+
+		$result = unActivateModule('modExpenseReport', 0);
+		$this->assertEquals('', $result, 'Disable module modExpenseReport');
+		$this->assertEquals($nbdisable + 1, $this->countSecurityEvents('MODULE_DISABLE'), 'Disabling an enabled module must record one event');
+		$conf->setValues($db);
+
+		unActivateModule('modExpenseReport', 0);
+		$this->assertEquals($nbdisable + 1, $this->countSecurityEvents('MODULE_DISABLE'), 'Disabling a module that is not enabled must record nothing');
+
+		$resarray = activateModule('modExpenseReport', 0);
+		$this->assertEquals(array(), $resarray['errors'], 'Enable module modExpenseReport');
+		$this->assertEquals($nbenable + 1, $this->countSecurityEvents('MODULE_ENABLE'), 'Enabling a module must record one event');
+		$conf->setValues($db);
+
+		$sql = "SELECT description FROM ".MAIN_DB_PREFIX."events";
+		$sql .= " WHERE type = 'MODULE_ENABLE' AND entity = ".((int) $conf->entity);
+		$sql .= " ORDER BY rowid DESC";
+		$resql = $db->query($sql);
+		$obj = $db->fetch_object($resql);
+		$this->assertEquals('ModuleEnabledEvent : ExpenseReport : '.DOL_VERSION, $obj->description, 'Description of the event');
+
+		dolibarr_set_const($db, 'MAIN_LOGEVENTS_MODULE_ENABLE', $oldenable, 'chaine', 0, '', $conf->entity);
+		dolibarr_set_const($db, 'MAIN_LOGEVENTS_MODULE_DISABLE', $olddisable, 'chaine', 0, '', $conf->entity);
+	}
+
+	/**
+	 * Count the security audit events of a type in the current entity
+	 *
+	 * @param	string	$type	Event type
+	 * @return	int				Number of events
+	 */
+	private function countSecurityEvents($type)
+	{
+		global $conf, $db;
+
+		$sql = "SELECT COUNT(rowid) as nb FROM ".MAIN_DB_PREFIX."events";
+		$sql .= " WHERE type = '".$db->escape($type)."' AND entity = ".((int) $conf->entity);
+		$resql = $db->query($sql);
+		$obj = $db->fetch_object($resql);
+
+		return (int) $obj->nb;
 	}
 
 	/**
