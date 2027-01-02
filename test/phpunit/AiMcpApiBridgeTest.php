@@ -357,4 +357,39 @@ class AiMcpApiBridgeTest extends CommonClassTest
 		$result = $this->applyDefaultProperties(array('withLines' => true, 'properties' => 'ref'), $meta);
 		$this->assertSame('ref', $result['properties']);
 	}
+
+	/**
+	 * The sqlfilters examples shown in tool descriptions must use columns
+	 * that exist on the listed table, otherwise copying the example into a
+	 * call is rejected by the same tool (issue #45076).
+	 *
+	 * @return void
+	 */
+	public function testSqlfiltersExamplesUseRealColumns()
+	{
+		global $db, $conf, $user;
+
+		$bridge = new ToolApiBridge($db, $user, $conf);
+		$map = array();
+		foreach ($bridge->getDefinitions() as $def) {
+			if (!empty($def['name'])) {
+				$map[$def['name']] = $def;
+			}
+		}
+
+		if (isset($map['api_thirdparties_list'])) {
+			$desc = $map['api_thirdparties_list']['description'];
+			$this->assertStringContainsString("(t.name_alias:like:'%acme%')", $desc);
+			$this->assertStringNotContainsString('t.alias_name', $desc);
+			$this->assertStringContainsString('- t.town : string (thirdparty town)', $desc);
+			$this->assertStringContainsString('- t.zip : string (thirdparty zip code)', $desc);
+		}
+		foreach (array('api_invoices_list', 'api_warehouses_list', 'api_stockmovements_list', 'api_users_list', 'api_projects_list', 'api_tasks_list') as $toolname) {
+			if (!isset($map[$toolname]['inputSchema']['properties']['sqlfilters']['description'])) {
+				continue;
+			}
+			$desc = $map[$toolname]['inputSchema']['properties']['sqlfilters']['description'];
+			$this->assertStringNotContainsString('t.date_creation', $desc, $toolname.' sqlfilters example must not use the non-existent t.date_creation column');
+		}
+	}
 }

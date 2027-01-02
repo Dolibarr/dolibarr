@@ -434,14 +434,14 @@ class ToolApiBridge extends McpTool
 
 		$descriptionlist = "List third parties (prospects, customers, suppliers,...).";
 		$descriptionlist .= "Use parameter 'mode' to restrict to a nature of third party (0=all, 1=only customers, 2=only prospects, 3=neither customer nor prospect, 4=suppliers).\n";
-		$descriptionlist .= "To find one company by name use sqlfilters on t.nom or t.name_alias (e.g. \"((t.nom:like:'%acme%') OR (t.alias_name:like:'%acme%'))\").\n";
+		$descriptionlist .= "To find one company by name use sqlfilters on t.nom or t.name_alias (e.g. \"((t.nom:like:'%acme%') OR (t.name_alias:like:'%acme%'))\").\n";
 		$descriptionlist .= "Prefer a small 'limit' and 'properties' (e.g. 'id,name,code_client,code_fournisseur,email,town,client,fournisseur,status') to keep answers short.\n";
 		$descriptionlist .= "List of useful sqlfilters or output fields with type:\n";
 		$descriptionlist .= "- t.nom : string (thirdparty name)\n";
 		$descriptionlist .= "- t.name_alias : string (thirdparty alternative name)\n";
 		$descriptionlist .= "- t.email : string (thirdparty email)\n";
-		$descriptionlist .= "- t.town : string (thirdparty email)\n";
-		$descriptionlist .= "- t.zip : string (thirdparty email)\n";
+		$descriptionlist .= "- t.town : string (thirdparty town)\n";
+		$descriptionlist .= "- t.zip : string (thirdparty zip code)\n";
 		$descriptionlist .= "- t.fk_pays : integer (thirdparty country ID)\n";
 		$descriptionlist .= "- t.status : integer enum (status ID) among 1=open, 0=closed.";
 		$descriptionlist .= "\n";
