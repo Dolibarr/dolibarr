@@ -306,6 +306,83 @@ class ProjectTest extends CommonClassTest
 	}
 
 	/**
+	 * testProjectGenerateInvoiceFromTimeSpent: time spent lines are invoiced in one transaction, flagged as invoiced,
+	 * and lines that are already invoiced, not billable or of another project are refused.
+	 *
+	 * @return	void
+	 */
+	public function testProjectGenerateInvoiceFromTimeSpent()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
+
+		$project = new Project($db);
+		$project->initAsSpecimen();
+		$project->ref = 'PJINVTIME'.dol_print_date(dol_now(), 'dayhourlog').mt_rand(100, 999);
+		$project->socid = 1;
+		$projectid = $project->create($user);
+		$this->assertGreaterThan(0, $projectid, 'Project create: '.$project->error);
+		$project->fetch($projectid);
+
+		$otherproject = new Project($db);
+		$otherproject->initAsSpecimen();
+		$otherproject->ref = 'PJINVTIMEB'.dol_print_date(dol_now(), 'dayhourlog').mt_rand(100, 999);
+		$otherproject->socid = 1;
+		$otherprojectid = $otherproject->create($user);
+		$this->assertGreaterThan(0, $otherprojectid, 'Project create: '.$otherproject->error);
+
+		// Add time spent lines: 2 on a billable task, 1 on a not billable task, 1 on a task of another project
+		$timespentids = array();
+		foreach (array(array($projectid, 1), array($projectid, 1), array($projectid, 0), array($otherprojectid, 1)) as $key => $data) {
+			$task = new Task($db);
+			$task->initAsSpecimen();
+			$task->ref = 'TKINVTIME'.$key.mt_rand(100, 999);
+			$task->fk_project = $data[0];
+			$task->billable = $data[1];
+			$taskid = $task->create($user);
+			$this->assertGreaterThan(0, $taskid, 'Task create: '.$task->error);
+
+			$task->timespent_date = dol_now();
+			$task->timespent_withhour = 0;
+			$task->timespent_duration = 5400;
+			$task->timespent_fk_user = $user->id;
+			$result = $task->addTimeSpent($user);
+			$this->assertGreaterThan(0, $result, 'Add time spent: '.$task->error);
+			$timespentids[$key] = $result;
+		}
+
+		// Lines that can not be invoiced are refused and nothing is created
+		$this->assertEquals(-3, $project->generateInvoiceFromTimeSpent($user, array($timespentids[0], $timespentids[2])), 'Not billable task');
+		$this->assertEquals(-3, $project->generateInvoiceFromTimeSpent($user, array($timespentids[0], $timespentids[3])), 'Task of another project');
+		$this->assertEquals(-1, $project->generateInvoiceFromTimeSpent($user, array($timespentids[0]), 'badmode'), 'Bad mode');
+
+		// 1 line per user: the 2 time spent lines of the same user give 1 invoice line of 3 hours
+		$invoiceid = $project->generateInvoiceFromTimeSpent($user, array($timespentids[0], $timespentids[1]), 'onelineperuser');
+		$this->assertGreaterThan(0, $invoiceid, 'Generate invoice: '.$project->errorsToString());
+
+		$invoice = new Facture($db);
+		$invoice->fetch($invoiceid);
+		$this->assertEquals($projectid, $invoice->fk_project);
+		$this->assertEquals(Facture::STATUS_DRAFT, $invoice->status);
+		$this->assertCount(1, $invoice->lines);
+		$this->assertEquals(3, $invoice->lines[0]->qty);
+
+		$resql = $db->query("SELECT invoice_id, invoice_line_id FROM ".MAIN_DB_PREFIX."element_time WHERE rowid IN (".((int) $timespentids[0]).", ".((int) $timespentids[1]).")");
+		while ($obj = $db->fetch_object($resql)) {
+			$this->assertEquals($invoiceid, $obj->invoice_id);
+			$this->assertEquals($invoice->lines[0]->id, $obj->invoice_line_id);
+		}
+
+		// A line already invoiced can not be invoiced again
+		$this->assertEquals(-3, $project->generateInvoiceFromTimeSpent($user, array($timespentids[0])), 'Already invoiced');
+	}
+
+	/**
 	 * testProjectOdtTemplateWithoutOptionalBlocks: the ODT generator accepts a template without the blocks tasks, projectfiles and projectcontacts
 	 *
 	 * @return	void
