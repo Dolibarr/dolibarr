@@ -465,6 +465,8 @@ class AllTests
 		$suite->addTestSuite('StockTransferTest');
 		require_once dirname(__FILE__).'/InventoryTest.php';
 		$suite->addTestSuite('InventoryTest');
+		require_once dirname(__FILE__).'/IntracommReportTest.php';
+		$suite->addTestSuite('IntracommReportTest');
 
 		require_once dirname(__FILE__).'/CategorieTest.php';
 		$suite->addTestSuite('CategorieTest');
