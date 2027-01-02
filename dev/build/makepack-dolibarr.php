@@ -1466,11 +1466,11 @@ if ($nboftargetok) {
 				echo "\n";
 				echo "Publish file $file to $destFolder\n";
 
-				$command = "rsync -s -e 'ssh' --recursive /tmp/emptydir/ \"$destFolder\"";
+				$command = "rsync -e 'ssh' --recursive /tmp/emptydir/ \"$destFolder\"";
 				echo "$command\n";
 				run($command);
 
-				$command = "rsync -s -e 'ssh' \"$file\" \"$destFolder\"";
+				$command = "rsync -e 'ssh' \"$file\" \"$destFolder\"";
 				echo "$command\n";
 				$ret = run($command);
 				echo "$ret\n";
