@@ -336,7 +336,7 @@ class FactureFournisseurRec extends CommonInvoice
 	 *    Create a predefined supplier invoice
 	 *
 	 * @param 	User		$user 			User object
-	 * @param 	int			$facFournId		Id invoice
+	 * @param 	int			$facFournId		Source invoice ID, or 0 to start with the supplier in socid and no lines
 	 * @param 	int<0,1> 	$notrigger 		No trigger
 	 *  @param	int[]		$onlylines		Only the lines of the array
 	 * @return	int			            	Return integer <0 if KO, id of invoice created if OK
@@ -375,7 +375,15 @@ class FactureFournisseurRec extends CommonInvoice
 
 		// We load the supplier invoice from which we create the model/template supplier invoice
 		$facfourn_src = new FactureFournisseur($this->db);
-		$result = $facfourn_src->fetch($facFournId);
+		if ($facFournId === 0 && $this->socid > 0) {
+			$facfourn_src->socid = $this->socid;
+			$facfourn_src->multicurrency_code = $conf->currency;
+			$facfourn_src->multicurrency_tx = 1;
+			$facfourn_src->lines = array();
+			$result = 1;
+		} else {
+			$result = $facfourn_src->fetch($facFournId);
+		}
 		if ($result > 0) {
 			$sql = 'INSERT INTO '.MAIN_DB_PREFIX.'facture_fourn_rec (';
 			$sql .= 'titre';
@@ -717,6 +725,10 @@ class FactureFournisseurRec extends CommonInvoice
 				$this->vat_src_code             = $obj->vat_src_code;
 				$this->total_localtax1          = $obj->localtax1;
 				$this->total_localtax2          = $obj->localtax2;
+				// Keep the fields written by update() when the scheduler saves the next date.
+				$this->libelle                  = $obj->label;
+				$this->localtax1                = $obj->localtax1;
+				$this->localtax2                = $obj->localtax2;
 				$this->total_ht                 = $obj->total_ht;
 				$this->total_tva                = $obj->total_tva;
 				$this->total_ttc                = $obj->total_ttc;
@@ -1267,9 +1279,9 @@ class FactureFournisseurRec extends CommonInvoice
 		$sql .= ", vat_src_code = '" . $this->db->escape($vat_src_code) . "'";
 		$sql .= ', tva_tx = ' . price2num($txtva);
 		$sql .= ', localtax1_tx = ' . (float) $txlocaltax1;
-		$sql .= ", localtax1_type = '" . $this->db->escape($localtaxes_type[0]) . "'";
+		$sql .= ", localtax1_type = '" . $this->db->escape($localtaxes_type[0] ?? '') . "'";
 		$sql .= ', localtax2_tx = ' . (float) $txlocaltax2;
-		$sql .= ", localtax2_type = '" . $this->db->escape($localtaxes_type[2]) . "'";
+		$sql .= ", localtax2_type = '" . $this->db->escape($localtaxes_type[2] ?? '') . "'";
 		$sql .= ", total_ht = '" . price2num($total_ht) . "'";
 		$sql .= ", total_tva = '" . price2num($total_tva) . "'";
 		$sql .= ", total_localtax1 = '" . price2num($total_localtax1) . "'";

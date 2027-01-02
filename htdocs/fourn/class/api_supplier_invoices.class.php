@@ -23,6 +23,7 @@
 use Luracast\Restler\RestException;
 
 require_once DOL_DOCUMENT_ROOT . '/fourn/class/fournisseur.facture.class.php';
+require_once DOL_DOCUMENT_ROOT . '/fourn/class/fournisseur.facture-rec.class.php';
 require_once DOL_DOCUMENT_ROOT . '/fourn/class/paiementfourn.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 require_once DOL_DOCUMENT_ROOT . '/societe/class/societe.class.php';
@@ -1523,6 +1524,405 @@ class SupplierInvoices extends DolibarrApi
 		}
 
 		return $result;
+	}
+
+	/**
+	 * List supplier invoice templates. Use the template ID to get its lines.
+	 *
+	 * @param int $limit Maximum number of templates
+	 * @param int $page  Page number, starting at zero
+	 * @return array List of template summaries
+	 * @phpstan-return array<int,stdClass>
+	 * @url GET templates
+	 * @throws RestException
+	 */
+	public function getTemplates($limit = 100, $page = 0)
+	{
+		global $conf;
+		$user = DolibarrApiAccess::$user;
+		if (!$user->hasRight('fournisseur', 'facture', 'lire')) {
+			throw new RestException(403);
+		}
+		if ($limit < 1 || $page < 0) {
+			throw new RestException(400, 'Invalid limit or page');
+		}
+
+		$sql = "SELECT t.rowid as id, t.titre as title, t.fk_soc as socid, t.ref_supplier, t.suspended, t.date_when, t.nb_gen_done, t.nb_gen_max";
+		$sql .= " FROM ".$this->db->prefix()."facture_fourn_rec as t WHERE t.entity = ".((int) $conf->entity);
+		if ($user->socid) {
+			$sql .= " AND t.fk_soc = ".((int) $user->socid);
+		} elseif (!$user->hasRight('societe', 'client', 'voir')) {
+			$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $user->getAllChildIds(1) : (int) $user->id);
+		}
+		$sql .= " ORDER BY t.rowid".$this->db->plimit($limit, $limit * $page);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			throw new RestException(500, 'Unable to list supplier invoice templates');
+		}
+		$templates = array();
+		while ($row = $this->db->fetch_object($resql)) {
+			$row->date_when = $this->db->jdate($row->date_when);
+			$templates[] = $row;
+		}
+		return $templates;
+	}
+
+	/**
+	 * Load a template within the current entity, with the same access checks as its card.
+	 *
+	 * @param int $id Template ID
+	 * @param bool $forUpdate Lock the template for editing within the caller's transaction
+	 * @return FactureFournisseurRec
+	 * @throws RestException
+	 */
+	private function loadTemplate($id, $forUpdate = false)
+	{
+		global $conf;
+		$user = DolibarrApiAccess::$user;
+		if (!$user->hasRight('fournisseur', 'facture', 'lire') || ($forUpdate && !$user->hasRight('fournisseur', 'facture', 'creer'))) {
+			throw new RestException(403);
+		}
+		if ($forUpdate) {
+			// Lock before reading the schedule or merging a partial line update.
+			$sql = "SELECT rowid FROM ".$this->db->prefix()."facture_fourn_rec WHERE rowid = ".((int) $id)." AND entity = ".((int) $conf->entity)." FOR UPDATE";
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				throw new RestException(500, 'Unable to lock supplier invoice template');
+			}
+			if (!$this->db->fetch_object($resql)) {
+				throw new RestException(404, 'Supplier invoice template not found');
+			}
+		}
+		$template = new FactureFournisseurRec($this->db);
+		if ($id <= 0 || !DolibarrApi::_checkAccessToResource('fournisseur', $id, 'facture_fourn_rec', 'facture')
+			|| $template->fetch($id) <= 0 || $template->entity != $conf->entity) {
+			throw new RestException(404, 'Supplier invoice template not found');
+		}
+		return $template;
+	}
+
+	/**
+	 * Get a supplier invoice template with its lines.
+	 *
+	 * @param int $id Template ID
+	 * @return object
+	 * @url GET templates/{id}
+	 * @throws RestException
+	 */
+	public function getTemplate($id)
+	{
+		return $this->_cleanObjectDatas($this->loadTemplate($id));
+	}
+
+	/**
+	 * Apply editable fields only. Generated counts and last execution are managed by the scheduler.
+	 *
+	 * @param FactureFournisseurRec $template Template
+	 * @param array<string,mixed> $data Submitted fields
+	 * @return void
+	 * @throws RestException
+	 */
+	private function setTemplateFields($template, $data)
+	{
+		foreach ($data as $field => $value) {
+			if (in_array($field, array('title', 'ref_supplier', 'label'), true) && is_string($value)) {
+				$template->$field = trim(sanitizeVal($value, 'alphanohtml'));
+			} elseif (in_array($field, array('frequency', 'date_when', 'nb_gen_max'), true) && is_int($value) && $value >= 0) {
+				$template->$field = (int) $value;
+			} elseif ($field === 'unit_frequency' && in_array($value, array('d', 'm', 'y'), true)) {
+				$template->unit_frequency = $value;
+			} elseif ($field === 'suspended' && in_array($value, array(0, 1), true)) {
+				$template->suspended = $value;
+			} else {
+				throw new RestException(400, 'Invalid supplier invoice template field: '.$field);
+			}
+		}
+		if (empty($data) || empty($template->title) || ($template->frequency > 0 && (empty($template->date_when) || empty($template->unit_frequency)))) {
+			throw new RestException(400, 'A title is required and a recurring template needs a start date and frequency unit');
+		}
+		if (isset($data['ref_supplier']) && empty($template->ref_supplier)) {
+			throw new RestException(400, 'Supplier reference cannot be blank');
+		}
+	}
+
+	/**
+	 * Create a template from an invoice (kept) or from a supplier and lines.
+	 *
+	 * @param array $request_data title, invoice_id or socid and lines, optional label, ref_supplier (defaults to title), frequency, unit_frequency (d/m/y), date_when (timestamp), nb_gen_max, suspended
+	 * @phpstan-param ?array<string,mixed> $request_data
+	 * @return int Template ID
+	 * @url POST templates
+	 * @throws RestException
+	 */
+	public function postTemplate($request_data = null)
+	{
+		global $conf;
+		$user = DolibarrApiAccess::$user;
+		if (!$user->hasRight('fournisseur', 'facture', 'creer') || !$user->hasRight('fournisseur', 'facture', 'lire')) {
+			throw new RestException(403);
+		}
+		$template = new FactureFournisseurRec($this->db);
+		$template->unit_frequency = 'm';
+		$sourceId = 0;
+		$lines = array();
+		if (isset($request_data['invoice_id'])) {
+			$sourceId = is_int($request_data['invoice_id']) ? $request_data['invoice_id'] : 0;
+			if ($sourceId <= 0 || !DolibarrApi::_checkAccessToResource('fournisseur', $sourceId, 'facture_fourn', 'facture')
+				|| $this->invoice->fetch($sourceId) <= 0 || $this->invoice->entity != $conf->entity) {
+				throw new RestException(404, 'Source supplier invoice not found');
+			}
+			if (empty($this->invoice->lines)) {
+				throw new RestException(400, 'Source supplier invoice has no lines');
+			}
+			$template->socid = $this->invoice->socid;
+			unset($request_data['invoice_id']);
+		} else {
+			$template->socid = is_int($request_data['socid'] ?? null) ? $request_data['socid'] : 0;
+			$lines = $request_data['lines'] ?? array();
+			if ($template->socid <= 0 || !is_array($lines) || empty($lines)) {
+				throw new RestException(400, 'Provide invoice_id or a supplier and lines');
+			}
+			unset($request_data['socid'], $request_data['lines']);
+		}
+		if (!DolibarrApi::_checkAccessToResource('societe', $template->socid) || $template->fetch_thirdparty() <= 0 || empty($template->thirdparty->fournisseur)) {
+			throw new RestException(404, 'Supplier not found');
+		}
+		$this->setTemplateFields($template, $request_data);
+		// The scheduler appends a sequence number to this reference for each supplier.
+		if (empty($template->ref_supplier)) {
+			$template->ref_supplier = $template->title;
+		}
+
+		$this->db->begin();
+		try {
+			$id = $template->create($user, $sourceId);
+			if ($id <= 0) {
+				throw new RestException(500, 'Unable to create supplier invoice template');
+			}
+			foreach ($lines as $line) {
+				$this->saveTemplateLine($template, $line);
+			}
+			$this->db->commit();
+			return $id;
+		} catch (Throwable $e) {
+			$this->db->rollback();
+			throw $e;
+		}
+	}
+
+	/**
+	 * Update the title, label, supplier reference or schedule of a template.
+	 *
+	 * @param int $id Template ID
+	 * @param array $request_data Fields to change (title, label, ref_supplier, frequency, unit_frequency, date_when, nb_gen_max, suspended)
+	 * @phpstan-param ?array<string,mixed> $request_data
+	 * @return object Updated template
+	 * @url PUT templates/{id}
+	 * @throws RestException
+	 */
+	public function putTemplate($id, $request_data = null)
+	{
+		$this->db->begin();
+		try {
+			$template = $this->loadTemplate($id, true);
+			$this->setTemplateFields($template, $request_data ?? array());
+			$template->libelle = $template->label;
+			if ($template->update(DolibarrApiAccess::$user) <= 0) {
+				throw new RestException(500, 'Unable to update supplier invoice template');
+			}
+			$updated = $this->getTemplate($id);
+			$this->db->commit();
+			return $updated;
+		} catch (Throwable $e) {
+			$this->db->rollback();
+			throw $e;
+		}
+	}
+
+	/**
+	 * Add a free line or merge a partial update with the stored template line.
+	 *
+	 * @param FactureFournisseurRec $template Template
+	 * @param array<string,mixed> $data Line fields
+	 * @param int $lineid Existing line ID, zero for a new line
+	 * @return int Line ID
+	 * @throws RestException
+	 */
+	private function saveTemplateLine($template, $data, $lineid = 0)
+	{
+		global $mysoc;
+		if (!is_array($data) || empty($data)) {
+			throw new RestException(400, 'Missing line data');
+		}
+		$line = new FactureFournisseurLigneRec($this->db);
+		if ($lineid) {
+			foreach ($template->lines as $existing) {
+				if ($existing->id == $lineid) {
+					$line = $existing;
+					break;
+				}
+			}
+			if (empty($line->id)) {
+				throw new RestException(404, 'Line not found on this template');
+			}
+		} elseif (!isset($data['pu_ht'], $data['qty'], $data['tva_tx'])) {
+			throw new RestException(400, 'A new line requires pu_ht, qty and tva_tx');
+		}
+		$oldVat = $line->tva_tx;
+		foreach ($data as $field => $value) {
+			if (in_array($field, array('description', 'label', 'ref_supplier'), true) && is_string($value)) {
+				$line->$field = sanitizeVal($value, $field === 'description' ? 'restricthtml' : 'alphanohtml');
+			} elseif (in_array($field, array('pu_ht', 'qty', 'remise_percent', 'tva_tx'), true) && is_numeric($value) && is_finite((float) $value)) {
+				$line->$field = (float) price2num($value);
+			} elseif (!$lineid && $field === 'product_type' && in_array($value, array(0, 1), true)) {
+				$line->product_type = $value;
+			} else {
+				throw new RestException(400, 'Invalid template line field: '.$field);
+			}
+		}
+		if ($line->qty <= 0 || $line->remise_percent < 0 || $line->remise_percent > 100 || $line->tva_tx < 0) {
+			throw new RestException(400, 'Invalid quantity, discount or VAT rate');
+		}
+		if (empty($line->fk_product) && trim((string) $line->description) === '') {
+			throw new RestException(400, 'A free line requires a description');
+		}
+		if (empty($template->thirdparty->id) && $template->fetch_thirdparty() <= 0) {
+			throw new RestException(404, 'Supplier not found');
+		}
+		if (!empty($line->fk_product) && (isset($data['pu_ht']) || isset($data['remise_percent']))
+			&& (!getDolGlobalInt('MAIN_USE_ADVANCED_PERMS') || !DolibarrApiAccess::$user->hasRight('produit', 'ignore_price_min_advance'))) {
+			$product = new Product($this->db);
+			if ($product->fetch($line->fk_product) <= 0) {
+				throw new RestException(404, 'Product not found');
+			}
+			$minimum = $product->price_min;
+			if (getDolGlobalInt('PRODUIT_MULTIPRICES') && !empty($template->thirdparty->price_level)) {
+				$minimum = $product->multiprices_min[$template->thirdparty->price_level];
+			}
+			if ($minimum && $line->pu_ht * (1 - $line->remise_percent / 100) < $minimum) {
+				throw new RestException(400, 'Price below product minimum');
+			}
+		}
+		if (!$lineid || $oldVat != $line->tva_tx) {
+			$npr = (int) $line->info_bits & 1;
+			$line->localtax1_tx = get_localtax($line->tva_tx, 1, $mysoc, $template->thirdparty, $npr);
+			$line->localtax2_tx = get_localtax($line->tva_tx, 2, $mysoc, $template->thirdparty, $npr);
+		}
+		if ($lineid) {
+			$vat = $line->tva_tx;
+			if ($oldVat == $line->tva_tx && !empty($line->vat_src_code)) {
+				$vat .= ' ('.$line->vat_src_code.')';
+			}
+			$result = $template->updateline(
+				$lineid, (int) $line->fk_product, (string) $line->ref_supplier, (string) $line->label, (string) $line->description,
+				(float) $line->pu_ht, (float) $line->qty, (float) $line->remise_percent, $vat, $line->localtax1_tx, $line->localtax2_tx,
+				'HT', $line->product_type, $line->date_start, $line->date_end, $line->info_bits, $line->special_code, $line->rang, $line->fk_unit,
+				isset($data['pu_ht']) ? 0 : $line->multicurrency_subprice
+			);
+		} else {
+			$result = $template->addline(
+				0, (string) $line->ref_supplier, (string) $line->label, (string) $line->description, (float) $line->pu_ht, 0,
+				(float) $line->qty, (float) $line->remise_percent, (string) $line->tva_tx, $line->localtax1_tx, $line->localtax2_tx, 'HT', (int) $line->product_type
+			);
+		}
+		if ($result <= 0) {
+			throw new RestException(500, 'Unable to save supplier invoice template line');
+		}
+		return $lineid ?: $result;
+	}
+
+	/**
+	 * Read and write the line in one transaction so concurrent edits retain omitted fields.
+	 *
+	 * @param int $id Template ID
+	 * @param int $lineid Template line ID, zero for a new line
+	 * @param array<string,mixed> $data Line fields
+	 * @return int Line ID
+	 * @throws RestException
+	 */
+	private function editTemplateLine($id, $lineid, $data)
+	{
+		$this->db->begin();
+		try {
+			$template = $this->loadTemplate($id, true);
+			$result = $this->saveTemplateLine($template, $data, $lineid);
+			$this->db->commit();
+			return $result;
+		} catch (Throwable $e) {
+			$this->db->rollback();
+			throw $e;
+		}
+	}
+
+	/**
+	 * Add a free line to a supplier invoice template.
+	 *
+	 * @param int $id Template ID
+	 * @param array $request_data description, pu_ht, qty, tva_tx and optional label, ref_supplier, remise_percent, product_type
+	 * @phpstan-param ?array<string,mixed> $request_data
+	 * @return int New line ID
+	 * @url POST templates/{id}/lines
+	 * @throws RestException
+	 */
+	public function postTemplateLine($id, $request_data = null)
+	{
+		return $this->editTemplateLine($id, 0, $request_data ?? array());
+	}
+
+	/**
+	 * Update a line without changing previously generated supplier invoices.
+	 *
+	 * @param int $id Template ID
+	 * @param int $lineid Template line ID
+	 * @param array $request_data Fields to change (pu_ht, qty, tva_tx, description, label, ref_supplier, remise_percent)
+	 * @phpstan-param ?array<string,mixed> $request_data
+	 * @return int Updated line ID
+	 * @url PUT templates/{id}/lines/{lineid}
+	 * @throws RestException
+	 */
+	public function putTemplateLine($id, $lineid, $request_data = null)
+	{
+		if ($lineid <= 0) {
+			throw new RestException(400, 'Invalid template line ID');
+		}
+		return $this->editTemplateLine($id, $lineid, $request_data ?? array());
+	}
+
+	/**
+	 * Run the scheduled generation for one due supplier invoice template.
+	 *
+	 * @param int $id Template ID
+	 * @return object Template with updated generation count and next date
+	 * @url POST templates/{id}/generate
+	 * @throws RestException
+	 */
+	public function generateFromTemplate($id)
+	{
+		// FactureFournisseur::create() also accepts form overrides on the invoice card.
+		foreach (array('projectid', 'note_public', 'note_private', 'model', 'cond_reglement_id', 'mode_reglement_id', 'fk_account') as $field) {
+			if (GETPOSTISSET($field)) {
+				throw new RestException(400, 'Generation uses the saved template fields');
+			}
+		}
+		$this->db->begin();
+		try {
+			$template = $this->loadTemplate($id, true);
+			if ($template->auto_validate && getDolGlobalInt('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('fournisseur', 'supplier_invoice_advance', 'validate')) {
+				throw new RestException(403);
+			}
+			if ($template->createRecurringInvoices($template->id) != 0) {
+				throw new RestException(500, 'Unable to generate supplier invoice');
+			}
+			$updated = $this->getTemplate($template->id);
+			if ($updated->nb_gen_done <= $template->nb_gen_done) {
+				throw new RestException(409, 'No invoice is due for this template');
+			}
+			$this->db->commit();
+			return $updated;
+		} catch (Throwable $e) {
+			$this->db->rollback();
+			throw $e;
+		}
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore
