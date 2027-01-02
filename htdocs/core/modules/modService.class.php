@@ -498,6 +498,23 @@ class modService extends DolibarrModules
 		);
 
 		$this->import_convertvalue_array[$r] = array(
+			'p.weight' => array('rule' => 'numeric'),
+			'p.length' => array('rule' => 'numeric'),
+			'p.width' => array('rule' => 'numeric'),
+			'p.height' => array('rule' => 'numeric'),
+			'p.surface' => array('rule' => 'numeric'),
+			'p.volume' => array('rule' => 'numeric'),
+			'p.price' => array('rule' => 'numeric'),
+			'p.price_min' => array('rule' => 'numeric'),
+			'p.price_ttc' => array('rule' => 'numeric'),
+			'p.price_min_ttc' => array('rule' => 'numeric'),
+			'p.cost_price' => array('rule' => 'numeric'),
+			'p.tva_tx' => array('rule' => 'numeric'),
+			'p.localtax1_tx' => array('rule' => 'numeric'),
+			'p.localtax2_tx' => array('rule' => 'numeric'),
+			'p.seuil_stock_alerte' => array('rule' => 'numeric'),
+			'p.pmp' => array('rule' => 'numeric'),
+			'p.desiredstock' => array('rule' => 'numeric'),
 			'p.weight_units' => array(
 				'rule' => 'fetchscalefromcodeunits', // Switch this to fetchidfromcodeunits when we will store id instead of scale in product table
 				'classfile' => '/core/class/cunits.class.php',
@@ -774,7 +791,9 @@ class modService extends DolibarrModules
 
 				$this->import_convertvalue_array[$r] = array(
 						'sp.fk_soc' => array('rule' => 'fetchidfromref', 'classfile' => '/societe/class/societe.class.php', 'class' => 'Societe', 'method' => 'fetch', 'element' => 'ThirdParty'),
-						'sp.fk_product' => array('rule' => 'fetchidfromref', 'classfile' => '/product/class/product.class.php', 'class' => 'Product', 'method' => 'fetch', 'element' => 'Product')
+						'sp.fk_product' => array('rule' => 'fetchidfromref', 'classfile' => '/product/class/product.class.php', 'class' => 'Product', 'method' => 'fetch', 'element' => 'Product'),
+						'sp.price' => array('rule' => 'numeric'),
+						'sp.unitprice' => array('rule' => 'numeric')
 					);
 
 				$this->import_regex_array[$r] = array(

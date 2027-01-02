@@ -1367,7 +1367,18 @@ class ModeleImports
 										$error++;
 									}
 								} elseif ($objimport->array_import_convertvalue[0][$val]['rule'] == 'numeric') {
+									$numericSourceValue = trim((string) $newval);
+									// A single comma is a decimal separator, regardless of the user's locale.
+									if (preg_match('/^[+-]?(?:[0-9]+(?:,[0-9]*)?|,[0-9]+)$/', trim((string) $newval))) {
+										$newval = str_replace(',', '.', trim((string) $newval));
+									}
 									$newval = price2num($newval);
+									if ($numericSourceValue !== '' && !is_numeric($newval)) {
+										$this->errors[$error]['lib'] = $langs->transnoentitiesnoconv('ImportInvalidNumericValue', num2Alpha($key - 1), $numericSourceValue, $val);
+										$this->errors[$error]['type'] = 'NUMERIC';
+										$errorforthistable++;
+										$error++;
+									}
 								} elseif ($objimport->array_import_convertvalue[0][$val]['rule'] == 'accountingaccount') {
 									if (!getDolGlobalString('ACCOUNTING_MANAGE_ZERO')) {
 										$newval = rtrim(trim($newval), "0");
@@ -1480,7 +1491,9 @@ class ModeleImports
 						} else {
 							$sql_listfields[] = $this->db->sanitize($fieldname);
 							// Note: arrayrecord (and 'type') is filled with ->import_read_record called by import.php page before calling import_insert
-							if (empty($newval) && $arrayrecord[($key - 1)]['type'] < 0) {
+							if ($newval === '' && isset($objimport->array_import_convertvalue[0][$val]['rule']) && $objimport->array_import_convertvalue[0][$val]['rule'] === 'numeric') {
+								$sql_listvalues[] = "null";
+							} elseif (empty($newval) && $arrayrecord[($key - 1)]['type'] < 0) {
 								$sql_listvalues[] = ($newval == '0' ? (int) $newval : "null");
 							} elseif (empty($newval) && $arrayrecord[($key - 1)]['type'] == 0) {
 								$sql_listvalues[] = "''";

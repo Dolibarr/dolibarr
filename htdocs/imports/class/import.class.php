@@ -435,7 +435,7 @@ class Import
 	 */
 	public function fetch($id)
 	{
-		$sql = 'SELECT em.rowid, em.field, em.label, em.type';
+		$sql = 'SELECT em.rowid, em.field, em.label, em.type, em.fk_user';
 		$sql .= ' FROM '.MAIN_DB_PREFIX.'import_model as em';
 		$sql .= ' WHERE em.rowid = '.((int) $id);
 
