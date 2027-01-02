@@ -787,6 +787,10 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 				if (!$user->hasRight('tax', 'charges', 'creer')) {
 					$deleteok = 0;
 				}
+			} elseif ($feature == 'payment_vat') {
+				if (!$user->hasRight('tax', 'charges', 'supprimer')) {
+					$deleteok = 0;
+				}
 			} elseif ($feature == 'banque') {
 				if (!$user->hasRight('banque', 'modifier')) {
 					$deleteok = 0;
