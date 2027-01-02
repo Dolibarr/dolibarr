@@ -224,22 +224,22 @@ if (empty($reshook)) {
 	include DOL_DOCUMENT_ROOT . '/core/actions_lineupdown.inc.php';  // Must be 'include', not 'include_once'
 
 	// Create the purchase orders of the suppliers
-	if ($action == 'confirm_createpurchaseorders' && $confirm == 'yes' && $usercancreatepurchaseorder) {
-		$result = $object->createPurchaseOrders($user);
-		if (is_array($result)) {
-			if (!empty($result['noprice'])) {
-				setEventMessages($langs->trans('ProductsWithoutSupplierPrice', implode(', ', $result['noprice'])), null, 'warnings');
-			}
-			if (!empty($result['orders'])) {
-				setEventMessages($langs->trans('OrderCreated'), null, 'mesgs');
-			}
-			header("Location: " . $_SERVER['PHP_SELF'] . '?id=' . $object->id);
-			exit;
-		} else {
-			setEventMessages($object->error, $object->errors, 'errors');
-			$action = '';
-		}
-	}
+	//if ($action == 'confirm_createpurchaseorders' && $confirm == 'yes' && $usercancreatepurchaseorder) {
+	//	$result = $object->createPurchaseOrders($user);
+	//	if (is_array($result)) {
+	//		if (!empty($result['noprice'])) {
+	//			setEventMessages($langs->trans('ProductsWithoutSupplierPrice', implode(', ', $result['noprice'])), null, 'warnings');
+	//		}
+	//		if (!empty($result['orders'])) {
+	//			setEventMessages($langs->trans('OrderCreated'), null, 'mesgs');
+	//		}
+	//		header("Location: " . $_SERVER['PHP_SELF'] . '?id=' . $object->id);
+	//		exit;
+	//	} else {
+	//		setEventMessages($object->error, $object->errors, 'errors');
+	//		$action = '';
+	//	}
+	//}
 
 	// Action clone object
 	if ($action == 'confirm_clone' && $confirm == 'yes' && $usercancreate) {
@@ -3224,9 +3224,9 @@ if ($action == 'create' && $usercancreate) {
 		}
 
 		// Create the purchase orders confirmation
-		if ($action == 'createpurchaseorders') {
-			$formconfirm = $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('CreatePurchaseOrdersPerSupplier'), $langs->trans('ConfirmCreatePurchaseOrders'), 'confirm_createpurchaseorders', '', 'yes', 1);
-		}
+		//if ($action == 'createpurchaseorders') {
+		//	$formconfirm = $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('CreatePurchaseOrdersPerSupplier'), $langs->trans('ConfirmCreatePurchaseOrders'), 'confirm_createpurchaseorders', '', 'yes', 1);
+		//}
 
 		// Subtotal line form
 		if ($action == 'add_title_line') {
@@ -3874,13 +3874,14 @@ if ($action == 'create' && $usercancreate) {
 						'label' => 'AddPurchaseOrder',
 						'url' => '/fourn/commande/card.php?action=create&amp;origin=' . urlencode($object->element) . '&amp;originid=' . ((int) $object->id)
 					);
-					$arrayforbutaction[] = array(
-						'lang' => 'orders',
-						'enabled' => (isModEnabled("supplier_order") && $object->status > Commande::STATUS_DRAFT),
-						'perm' => $usercancreatepurchaseorder,
-						'label' => 'CreatePurchaseOrdersPerSupplier',
-						'url' => '/commande/card.php?id=' . ((int) $object->id) . '&amp;action=createpurchaseorders&amp;token=' . newToken()
-					);
+					// TODO The creation of purchase orders (one per supplier) must be implemented as a choice into the "Create purchase order" option instead of a dedicated button.
+					//$arrayforbutaction[] = array(
+					//	'lang' => 'orders',
+					//	'enabled' => (isModEnabled("supplier_order") && $object->status > Commande::STATUS_DRAFT),
+					//	'perm' => $usercancreatepurchaseorder,
+					//	'label' => 'CreatePurchaseOrdersPerSupplier',
+					//	'url' => '/commande/card.php?id=' . ((int) $object->id) . '&amp;action=createpurchaseorders&amp;token=' . newToken()
+					//);
 				}
 
 				/*if (isModEnabled("supplier_order") && $object->status > Commande::STATUS_DRAFT && $object->getNbOfServicesLines() > 0) {
