@@ -870,3 +870,8 @@ UPDATE llx_paiement SET ref = CONCAT(ref, 'f') WHERE rowid IN (SELECT maxid FROM
 UPDATE llx_paiement SET ref = CONCAT(ref, 'g') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
 UPDATE llx_paiement SET ref = CONCAT(ref, 'h') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
 ALTER TABLE llx_paiement ADD UNIQUE INDEX uk_paiement_ref (ref, entity);
+
+-- Inventory: add eat-by/sell-by dates of the lot on inventory lines, needed to record an inventory
+-- for lot/serial products with a mandatory sell-by or eat-by date (#42913)
+ALTER TABLE llx_inventorydet ADD COLUMN eatby date DEFAULT NULL;
+ALTER TABLE llx_inventorydet ADD COLUMN sellby date DEFAULT NULL;
