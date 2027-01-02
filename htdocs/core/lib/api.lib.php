@@ -318,3 +318,62 @@ function dolIncrementApiCallCount($db, $userid, $nb = 1)
 
 	return 1;
 }
+
+/**
+ * Return the prefixes of the API keys managed by modules.
+ * A module declares them with the hook apiKeyPrefixes (context api): $this->results = array('apiKeyPrefixes' => array('abc_')); return 0;
+ * It must then resolve these keys with the hook apiKeyLookup. They are never searched into the user table nor the token table.
+ *
+ * @param	HookManager|null	$hookmanager	Hook manager, initialized with the context api
+ * @return	string[]|null						List of prefixes, null if a module gives a bad answer (the caller must then refuse the request)
+ */
+function dolGetApiKeyPrefixesOfModules($hookmanager)
+{
+	if (!is_object($hookmanager)) {
+		return array();
+	}
+
+	$object = null;
+	$action = '';
+	unset($hookmanager->resArray['apiKeyPrefixes']);	// executeHooks() does not reset it when there is no hook
+	try {
+		$reshook = $hookmanager->executeHooks('apiKeyPrefixes', array(), $object, $action);
+	} catch (\Throwable $e) {
+		dol_syslog('dolGetApiKeyPrefixesOfModules Hook apiKeyPrefixes failed with '.get_class($e), LOG_ERR);
+		return null;
+	}
+
+	$prefixes = array_key_exists('apiKeyPrefixes', (array) $hookmanager->resArray) ? $hookmanager->resArray['apiKeyPrefixes'] : array();
+	if ($reshook != 0 || !is_array($prefixes)) {
+		dol_syslog('dolGetApiKeyPrefixesOfModules Bad answer of hook apiKeyPrefixes', LOG_ERR);
+		return null;
+	}
+	foreach ($prefixes as $prefix) {
+		// An empty or too short prefix would also catch the API keys of the users
+		if (!is_string($prefix) || !preg_match('/^[a-z0-9]{3,20}_\z/i', $prefix)) {
+			dol_syslog('dolGetApiKeyPrefixesOfModules Bad prefix given by hook apiKeyPrefixes (3 to 20 letters or digits then _ expected)', LOG_ERR);
+			return null;
+		}
+	}
+
+	return array_values(array_unique($prefixes));
+}
+
+/**
+ * Tell if an API key is managed by a module, so if it contains one of the prefixes (case insensitive). The prefix is searched everywhere,
+ * because a valid key sent with something before by mistake, like 'Bearer abc_...', must also not be searched into database.
+ *
+ * @param	string		$api_key	API key
+ * @param	string[]	$prefixes	Prefixes returned by dolGetApiKeyPrefixesOfModules()
+ * @return	bool					True if the key is managed by a module
+ */
+function dolIsApiKeyOfModule($api_key, $prefixes)
+{
+	foreach ($prefixes as $prefix) {
+		if (stripos($api_key, $prefix) !== false) {
+			return true;
+		}
+	}
+
+	return false;
+}

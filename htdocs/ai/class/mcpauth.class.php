@@ -217,7 +217,20 @@ class McpAuth
 			return 1;
 		}
 
-		$userid = $this->fetchUserIdFromApiKey($credential);
+		// Keys managed by a module (see hook apiKeyPrefixes) are for the REST API only. They must not be searched into database.
+		// A dedicated hook manager is used so the other hooks of the context api are not enabled for the rest of the request.
+		require_once DOL_DOCUMENT_ROOT.'/core/class/hookmanager.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/api.lib.php';
+		$apihookmanager = new HookManager($this->db);
+		$apihookmanager->initHooks(array('api'));
+		$prefixes = dolGetApiKeyPrefixesOfModules($apihookmanager);
+		if ($prefixes === null) {
+			$this->httpcode = 503;
+			$this->error = 'Error when getting the prefixes of API keys of modules';
+			return -1;
+		}
+
+		$userid = dolIsApiKeyOfModule($credential, $prefixes) ? 0 : $this->fetchUserIdFromApiKey($credential);
 		if ($userid > 0) {
 			require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
 
