@@ -227,6 +227,19 @@ class Partnerships extends DolibarrApi
 			$this->partnership->$field = $this->_checkValForAPI($field, $value, $this->partnership);
 		}
 
+		// Check thirdparty validity
+		if (!empty($this->partnership->fk_soc)) {
+			require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+			$thirdpartytmp = new Societe($this->db);
+			$thirdparty_result = $thirdpartytmp->fetch((int) $this->partnership->fk_soc);
+			if ($thirdparty_result < 1) {
+				throw new RestException(404, 'Thirdparty with id='.(int) $this->partnership->fk_soc.' not found or not allowed');
+			}
+			if (!DolibarrApi::_checkAccessToResource('societe', $thirdpartytmp->id)) {
+				throw new RestException(404, 'Thirdparty with id='.$thirdpartytmp->id.' not found or not allowed');
+			}
+		}
+
 		// Clean data
 		// $this->partnership->abc = sanitizeVal($this->partnership->abc, 'alphanohtml');
 
@@ -279,6 +292,19 @@ class Partnerships extends DolibarrApi
 					$this->partnership->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->partnership);
 				}
 				continue;
+			}
+
+			if ($field == 'fk_soc' && (int) $value > 0) {
+				$new_socid = (int) $value;
+				require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+				$thirdpartytmp = new Societe($this->db);
+				$new_thirdparty_result = $thirdpartytmp->fetch($new_socid);
+				if ($new_thirdparty_result < 1) {
+					throw new RestException(404, 'Thirdparty with id='.$new_socid.' not found or not allowed');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $new_socid)) {
+					throw new RestException(403, 'Access to new thirdparty='.$new_socid.' is not allowed for login '.DolibarrApiAccess::$user->login);
+				}
 			}
 
 			$this->partnership->$field = $this->_checkValForAPI($field, $value, $this->partnership);

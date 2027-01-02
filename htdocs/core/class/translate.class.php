@@ -688,8 +688,7 @@ class Translate
 				try {
 					// @phan-suppress-next-line PhanPluginPrintfVariableFormatString
 					$str = sprintf($str, $param1, $param2, $param3, $param4); // Replace %s and %d except for FormatXXX strings.
-					// Note: the catch ValueError is possible only when php min will be 8.1
-				} catch (Exception $e) {
+				} catch (Throwable $e) {	// Throwable and not Exception, because sprintf() throws an Error (ValueError, ArgumentCountError) with PHP 8 when the translation contains a bad specifier like %S
 					// No exception managed
 				}
 			}
@@ -805,8 +804,7 @@ class Translate
 				try {
 					// @phan-suppress-next-line PhanPluginPrintfVariableFormatString
 					$str = sprintf($str, $param1, $param2, $param3, $param4, $param5); // Replace %s and %d except for FormatXXX strings.
-					// Note: the catch ValueError is possible only when php min will be 8.1
-				} catch (Exception $e) {
+				} catch (Throwable $e) {	// Throwable and not Exception, because sprintf() throws an Error (ValueError, ArgumentCountError) with PHP 8 when the translation contains a bad specifier like %S
 					// No exception managed.
 				}
 			}
