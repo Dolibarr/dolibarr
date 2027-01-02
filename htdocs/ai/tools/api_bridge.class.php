@@ -391,6 +391,15 @@ class ToolApiBridge extends McpTool
 	private $writeLine = array('line' => null, 'position' => 0, 'changes' => array());
 
 	/**
+	 * Normalized arguments the last normaliseWriteArgs() call filled with a 'now'
+	 * value the caller never gave, as 'key' or 'key.subkey': what 'now' is worth
+	 * changes between the two calls of a confirmation, so it is bound as absent.
+	 *
+	 * @var string[]
+	 */
+	private $writeVolatile = array();
+
+	/**
 	 * Fallback docs for parameters shared by most API index()/get() methods, used
 	 * when neither the per-method 'params' enrichment nor the docblock provides a
 	 * usable description. Kept in one place so every bridged list tool documents
@@ -3513,6 +3522,7 @@ class ToolApiBridge extends McpTool
 		$this->writeRefusedFields = array();
 		$this->writeTarget = null;
 		$this->writeLine = array('line' => null, 'position' => 0, 'changes' => array());
+		$this->writeVolatile = array();
 	}
 
 	/**
@@ -5322,6 +5332,7 @@ class ToolApiBridge extends McpTool
 	private function normaliseWriteArgs(array $args, array $write = array())
 	{
 		$this->unresolvedProducts = array();
+		$this->writeVolatile = array();
 		if (!empty($write['supplier_workflow'])) {
 			return $this->normaliseSupplierOrderWorkflow($args, $write);
 		}
@@ -5952,6 +5963,70 @@ class ToolApiBridge extends McpTool
 		}
 
 		return dol_escape_htmltag($langs->transnoentitiesnoconv($write['preview'], $who, $what).$this->previewCreateFields($args));
+	}
+
+	/**
+	 * The arguments a confirmation is bound to.
+	 *
+	 * The gate hashes the normalized arguments — canonical field names, resolved
+	 * rowids — not just what the caller sent, so a write confirmed on "the order
+	 * named X" cannot run on a different record when that name happens to resolve
+	 * elsewhere at execution time. Falls back to the arguments as received when
+	 * the call is not a normalized write.
+	 *
+	 * @param  string              $toolName Tool being called.
+	 * @param  array<string,mixed> $args     Arguments as received.
+	 * @return array<string,mixed>          Canonical arguments to bind.
+	 */
+	public function writeConfirmationArgs(string $toolName, array $args)
+	{
+		// A generic tool: the arguments of the original tool it runs, plus which
+		// one the value selected (two statuses could normalize to identical args).
+		$target = $this->mergedToolTarget($toolName, $args);
+		if ($target !== null) {
+			if ($target === '') {
+				return $args;
+			}
+			unset($args[$this->mergedToolArg($toolName)]);
+			$bound = $this->writeConfirmationArgs($target, $args);
+			$bound['_target_tool'] = $target;
+
+			return $bound;
+		}
+
+		$write = $this->writeMetaFor($toolName);
+		if (empty($write)) {
+			return $args;
+		}
+		$args = $this->applyFixedParams($toolName, $args);
+		try {
+			$args = $this->normaliseWriteArgs($args, $write);
+		} catch (InvalidArgumentException $e) {
+			return $args;
+		}
+		// '_' keys are preview decoration derived from the bound fields — except
+		// '_body', the REST body itself. Decoration carries no write content, only
+		// room for a hash mismatch (language drift), so it does not take part.
+		foreach (array_keys($args) as $key) {
+			if ($key !== '_body' && substr((string) $key, 0, 1) === '_') {
+				unset($args[$key]);
+			}
+		}
+		// 'now' values injected for a caller who gave none are bound as absent:
+		// a confirmation must survive the minutes between the call and the answer.
+		foreach ($this->writeVolatile as $path) {
+			$dot = strpos($path, '.');
+			if ($dot === false) {
+				unset($args[$path]);
+			} else {
+				$parts = explode('.', $path);
+				if (isset($args[$parts[0]]) && is_array($args[$parts[0]])) {
+					unset($args[$parts[0]][$parts[1]]);
+				}
+			}
+		}
+
+		return $args;
 	}
 
 	/**
@@ -7188,7 +7263,13 @@ class ToolApiBridge extends McpTool
 			$account = isModEnabled('bank') ? $this->resolveBankAccount($args['bank_account'] ?? ($args['accountid'] ?? '')) : 0;
 			$date = trim((string) ($args['date'] ?? ($args['datepaye'] ?? '')));
 			$out['arrayofamounts'] = array((string) $out[$field] => array('amount' => (string) $amount, 'multicurrency_amount' => ''));
-			$out['datepaye'] = ($date !== '' && dol_stringtotime($date) > 0) ? $date : dol_print_date(dol_now(), 'dayrfc');
+			if ($date !== '' && dol_stringtotime($date) > 0) {
+				$out['datepaye'] = $date;
+			} else {
+				// The injected day stays bound: a confirmation crossing midnight
+				// is refused, the user does not approve one day to write another.
+				$out['datepaye'] = dol_print_date(dol_now(), 'dayrfc');
+			}
 			$out['paymentid'] = $mode;
 			$out['accountid'] = $account;
 			$out['num_payment'] = (string) ($args['num_payment'] ?? '');
@@ -7405,7 +7486,13 @@ class ToolApiBridge extends McpTool
 				}
 			}
 			if ($action === 'add') {
-				$body += array('date' => dol_now(), 'duration' => 0);
+				if (!isset($body['date'])) {
+					$body['date'] = dol_now();
+					$this->writeVolatile[] = '_body.date';	// 'now' differs between the two calls of a confirmation
+				}
+				if (!isset($body['duration'])) {
+					$body['duration'] = 0;
+				}
 			} else {
 				$out['lineid'] = $line ? (int) ($line->id ?? $line->rowid) : 0;
 			}
@@ -7983,6 +8070,8 @@ class ToolApiBridge extends McpTool
 				continue;
 			}
 			if (in_array(dol_strtolower(trim((string) $args[$field])), array('today', 'now'), true)) {
+				// 'today' stays bound as the day it resolved to: the confirmation
+				// is refused when midnight lies between preview and answer.
 				$args[$field] = dol_print_date(dol_now(), 'dayrfc', 'tzuserrel');
 			} elseif ($this->writeDate($field, $args[$field]) === null) {
 				unset($args[$field]);

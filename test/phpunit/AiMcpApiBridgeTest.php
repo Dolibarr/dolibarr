@@ -309,4 +309,225 @@ class AiMcpApiBridgeTest extends CommonClassTest
 		$this->assertNotEmpty($fakeDb->queries);
 		$this->assertStringContainsString("name_alias = 'Anthropic'", $fakeDb->queries[0]);
 	}
+
+	/**
+	 * The same write spelled two ways must bind the same confirmation: the
+	 * gate hashes the normalized arguments — the resolved order, the resolved
+	 * line, the canonical body — not the spelling the caller chose.
+	 *
+	 * @return void
+	 */
+	public function testConfirmationBindsTheResolvedWrite()
+	{
+		$bridge = new AiSupplierOrderLineBridgeFixture(null, new AiSupplierOrderLineUserFixture());
+
+		$byid = $bridge->writeConfirmationArgs('api_supplier_orders_update_line', array('id' => 42, 'lineid' => 9, 'qty' => 3));
+		$byref = $bridge->writeConfirmationArgs('api_supplier_orders_update_line', array('ref' => 'PO-42', 'line' => 1, 'request_data' => array('qty' => 3)));
+
+		$this->assertSame($byid, $byref);
+		$this->assertSame(42, $byid['id']);
+		$this->assertSame(9, $byid['lineid']);
+		$this->assertSame(array('qty' => 3.0), $byid['_body']);
+	}
+
+	/**
+	 * "The order named PO-42" resolving to another record at confirmation
+	 * time must change what is bound: a state confirmed on one rowid cannot
+	 * run the write on another.
+	 *
+	 * @return void
+	 */
+	public function testConfirmationFollowsTheTargetTheNameResolves()
+	{
+		$bridge = new AiSupplierOrderLineBridgeFixture(null, new AiSupplierOrderLineUserFixture());
+
+		$before = $bridge->writeConfirmationArgs('api_supplier_orders_update_line', array('ref' => 'PO-42', 'lineid' => 9, 'qty' => 3));
+		$other = $bridge->sampleOrder();
+		$other->id = 77;
+		$bridge->order = $other;
+		$after = $bridge->writeConfirmationArgs('api_supplier_orders_update_line', array('ref' => 'PO-42', 'lineid' => 9, 'qty' => 3));
+
+		$this->assertNotSame($before, $after);
+		$this->assertSame(77, $after['id']);
+	}
+
+	/**
+	 * A payment without a date keeps the injected 'today' in the binding: the
+	 * confirmation is refused when midnight lies between preview and answer.
+	 * Only second-precision defaults (intervention _body.date) stay out.
+	 *
+	 * @return void
+	 */
+	public function testConfirmationBindsTheInjectedPaymentDay()
+	{
+		$bridge = new AiSupplierOrderLineBridgeFixture(new AiBridgeEmptyDbStub(), new AiSupplierOrderLineUserFixture());
+
+		$bound = $bridge->writeConfirmationArgs('api_invoices_payment_create', array('id' => 42));
+
+		$this->assertArrayHasKey('datepaye', $bound);
+		$this->assertSame(dol_print_date(dol_now(), 'dayrfc'), $bound['datepaye']);
+	}
+}
+
+/** Rights fixture. */
+class AiSupplierOrderLineUserFixture
+{
+	/** @var int */
+	public $id = 1;
+	/** @var int */
+	public $socid = 0;
+	/** @var int */
+	public $entity = 1;
+	/** @var int */
+	public $admin = 1;
+	/** @var string */
+	public $denied = '';
+
+	/**
+	 * @param string $module Module name.
+	 * @param string $object Permission group.
+	 * @param string $right Permission name.
+	 * @return bool
+	 */
+	public function hasRight($module, $object, $right)
+	{
+		return $right !== $this->denied;
+	}
+}
+
+/** Isolate record lookup and endpoint discovery, retaining bridge logic. */
+class AiSupplierOrderLineBridgeFixture extends ToolApiBridge
+{
+	/** @var object|false|null */
+	public $order;
+	/** @var bool */
+	public $allowAccess = true;
+
+	/** @return object */
+	public function sampleOrder()
+	{
+		return (object) array('id' => 42, 'ref' => 'PO-42', 'socid' => 0, 'status' => 0, 'lines' => array((object) array(
+			'id' => 9, 'product_ref' => 'ROOM', 'product_label' => 'Overnight stay', 'desc' => 'Double room',
+			'qty' => 2, 'subprice' => 50, 'remise_percent' => 0, 'tva_tx' => 10, 'vat_src_code' => 'KEEP',
+			'multicurrency_subprice' => 45, 'fk_unit' => 0, 'total_ht' => 100
+		)));
+	}
+
+	/**
+	 * @param string $class Business class.
+	 * @param int $id Order ID.
+	 * @param string $ref Order reference.
+	 * @return object|null
+	 */
+	protected function fetchRecord($class, $id, $ref = '')
+	{
+		if ($this->order === false || ($id != 42 && $ref !== 'PO-42')) {
+			return null;
+		}
+		return $this->order ?? $this->sampleOrder();
+	}
+
+	/**
+	 * @param array $access Access configuration.
+	 * @param int $id Order ID.
+	 * @return bool
+	 */
+	protected function canAccessWriteObject(array $access, $id)
+	{
+		return $this->allowAccess;
+	}
+
+	/** @return array */
+	public function getDefinitions(): array
+	{
+		foreach (array('routes' => array('api_supplier_orders_update_line' => array('supplier_orders', 'putLine'), 'api_invoices_payment_create' => array('invoices', 'addPaymentDistributed')), 'endpoints' => array('supplier_orders' => array('path' => __FILE__, 'class' => AiSupplierOrderLineEndpointFixture::class), 'invoices' => array('path' => __FILE__, 'class' => AiSupplierOrderLineEndpointFixture::class))) as $name => $value) {
+			$p = new ReflectionProperty(ToolApiBridge::class, $name);
+			if (PHP_VERSION_ID < 80100) {
+				$p->setAccessible(true);
+			}
+			$p->setValue($this, $value);
+		}
+		return array();
+	}
+}
+
+/** Capture exactly what is delegated to REST. */
+class AiSupplierOrderLineEndpointFixture
+{
+	/** @var array */
+	public static $received = array();
+
+	/**
+	 * Update one line.
+	 * @param int $id Order ID
+	 * @param int $lineid Line ID
+	 * @param array $request_data Partial changes
+	 * @return array
+	 */
+	public function putLine($id, $lineid, $request_data = null)
+	{
+		self::$received = array('id' => $id, 'lineid' => $lineid, 'body' => $request_data);
+		return array('id' => $lineid);
+	}
+}
+
+/** Database stub answering with empty result sets. */
+class AiBridgeEmptyDbStub
+{
+	/** @var string[] */
+	public $queries = array();
+
+	/**
+	 * @param string $value Value to escape.
+	 * @return string
+	 */
+	public function escape($value)
+	{
+		return addslashes($value);
+	}
+
+	/**
+	 * @param string $table Table name without prefix.
+	 * @return string
+	 */
+	public function prefix($table = '')
+	{
+		return 'llx_'.$table;
+	}
+
+	/**
+	 * @param string $sql SQL statement.
+	 * @return bool
+	 */
+	public function query($sql)
+	{
+		$this->queries[] = $sql;
+		return true;
+	}
+
+	/**
+	 * @param mixed $result Result of query().
+	 * @return null
+	 */
+	public function fetch_object($result) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
+	{
+		return null;
+	}
+
+	/**
+	 * @param mixed $result Result of query().
+	 * @return int
+	 */
+	public function num_rows($result) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
+	{
+		return 0;
+	}
+
+	/**
+	 * @param mixed $result Result of query().
+	 * @return void
+	 */
+	public function free($result = null)
+	{
+	}
 }
