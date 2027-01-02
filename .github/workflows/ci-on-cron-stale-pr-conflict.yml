@@ -15,72 +15,87 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Find and close old PRs with merge conflicts
+      - name: Label PRs with merge conflicts and close the old ones
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          LABEL: "PR to fix - Conflict or CI error to solve"
         run: |
           set -euo pipefail
 
-          FOUR_MONTHS_AGO=$(date -d "4 months ago" --iso-8601=seconds)
+          # GitHub does not provide the date a conflict appeared, so the delay starts when the label was set,
+          # by this workflow or manually. PRs without conflict (CI error only) are never closed here.
+          BOT="github-actions[bot]"
+          LABEL_LIMIT=$(date -u -d "3 months ago" +%Y-%m-%dT%H:%M:%SZ)
+          LABEL_URL=$(jq -rn --arg l "$LABEL" '$l | @uri')
 
-          echo "Looking for open PRs not updated since: $FOUR_MONTHS_AGO"
+          echo "Closing PRs in conflict with the label set before $LABEL_LIMIT"
 
           CLOSED_COUNT=0
           MAX_CLOSED=20
 
-          gh pr list \
-            --repo "$REPO" \
-            --state open \
-            --limit 1000 \
-            --json number,title,createdAt,updatedAt |
-          jq -c '.[] | select(.updatedAt < "'"$FOUR_MONTHS_AGO"'")' |
+          # The merge status is calculated by GitHub on demand (UNKNOWN on first call), so we ask it several times
+          for TRY in 1 2 3; do
+            gh pr list --repo "$REPO" --state open --limit 1000 \
+              --json number,title,mergeable,labels > prs.json
+            UNKNOWN=$(jq '[.[] | select(.mergeable == "UNKNOWN")] | length' prs.json)
+            echo "Try $TRY: $UNKNOWN PRs with an unknown merge status"
+            if [ "$UNKNOWN" -eq 0 ] || [ "$TRY" -eq 3 ]; then
+              break
+            fi
+            sleep 30
+          done
+
+          # Keep PRs in conflict, and PRs without conflict that have the label. PRs still UNKNOWN are ignored until next run.
+          jq -c --arg l "$LABEL" '.[] | .haslabel = any(.labels[]; .name == $l)
+            | select(.mergeable == "CONFLICTING" or (.mergeable == "MERGEABLE" and .haslabel))' prs.json > todo.json
+
           while IFS= read -r PR; do
-
             PR_NUMBER=$(echo "$PR" | jq -r '.number')
-            PR_TITLE=$(echo "$PR" | jq -r '.title')
-            CREATED_AT=$(echo "$PR" | jq -r '.createdAt')
-            UPDATED_AT=$(echo "$PR" | jq -r '.updatedAt')
+            MERGEABLE=$(echo "$PR" | jq -r '.mergeable')
+            HAS_LABEL=$(echo "$PR" | jq -r '.haslabel')
 
-            echo ""
-            echo "========================================"
-            echo "PR #$PR_NUMBER: $PR_TITLE"
-            echo "Created:      $CREATED_AT"
-            echo "Last updated: $UPDATED_AT"
-            echo "========================================"
+            echo "PR #$PR_NUMBER: $(echo "$PR" | jq -r '.title') - $MERGEABLE"
 
-            echo "Checking merge status..."
-
-            MERGEABLE=$(gh pr view "$PR_NUMBER" \
-              --repo "$REPO" \
-              --json mergeable \
-              --jq '.mergeable')
-
-            echo "Mergeable status: $MERGEABLE"
-
-            if [ "$MERGEABLE" = "CONFLICTING" ]; then
-
-              echo "PR #$PR_NUMBER has merge conflicts."
-
-              COMMENT="This PR has been closed automatically because it has not been updated for more than 4 months, and currently has merge conflicts so can't merged without author action. The PR must be reopened if the conflicts are resolved and the changes are still relevant."
-
-              echo "Closing PR #$PR_NUMBER"
-
-              gh pr close "$PR_NUMBER" \
-                --repo "$REPO" \
-                --comment "$COMMENT"
-
-              CLOSED_COUNT=$((CLOSED_COUNT + 1))
-
-              echo "Closed PRs: $CLOSED_COUNT/$MAX_CLOSED"
-
-              if [ "$CLOSED_COUNT" -ge "$MAX_CLOSED" ]; then
-                echo "Reached the maximum number of PRs to close. Stopping."
-                break
-              fi
-
-            else
-              echo "PR #$PR_NUMBER has no merge conflict. Keeping it open."
+            if [ "$HAS_LABEL" != "true" ]; then
+              echo "  New conflict detected, label set"
+              gh api --silent -X POST "repos/$REPO/issues/$PR_NUMBER/labels" -f "labels[]=$LABEL" || echo "  Failed to add label"
+              continue
             fi
 
-          done
+            # Get the date and author of the last time the label was set
+            EVENTS=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/events?per_page=100" \
+              --jq '.[] | select(.event == "labeled") | [.created_at, .actor.login, .label.name] | @tsv') || {
+              echo "  Unable to retrieve events, PR ignored"
+              continue
+            }
+            LABELED_AT=$(echo "$EVENTS" | awk -F'\t' -v l="$LABEL" '$3 == l {r = $1} END {print r}')
+            LABELED_BY=$(echo "$EVENTS" | awk -F'\t' -v l="$LABEL" '$3 == l {r = $2} END {print r}')
+
+            if [ "$MERGEABLE" = "MERGEABLE" ]; then
+              # A label set manually is kept, it may be there for a CI error
+              if [ "$LABELED_BY" = "$BOT" ]; then
+                echo "  Conflict solved, label removed"
+                gh api --silent -X DELETE "repos/$REPO/issues/$PR_NUMBER/labels/$LABEL_URL" || echo "  Failed to remove label"
+              fi
+              continue
+            fi
+
+            echo "  In conflict, label set on ${LABELED_AT:-unknown date}"
+
+            if [[ -n "$LABELED_AT" && "$LABELED_AT" < "$LABEL_LIMIT" ]]; then
+              if [ "$CLOSED_COUNT" -ge "$MAX_CLOSED" ]; then
+                echo "  Maximum number of PRs to close reached, will be closed on a next run"
+                continue
+              fi
+
+              COMMENT="This PR has been closed automatically because it has the label '$LABEL' for more than 3 months and still has merge conflicts, so it can't be merged without author action. The PR can be reopened if the conflicts are resolved and the changes are still relevant."
+
+              if gh pr close "$PR_NUMBER" --repo "$REPO" --comment "$COMMENT"; then
+                CLOSED_COUNT=$((CLOSED_COUNT + 1))
+                echo "  Closed PRs: $CLOSED_COUNT/$MAX_CLOSED"
+              else
+                echo "  Failed to close PR"
+              fi
+            fi
+          done < todo.json
