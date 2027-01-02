@@ -28,8 +28,8 @@
  * Copyright (C) 2025		Vincent Maury				<vmaury@timgroup.fr>
  * Copyright (C) 2026		Benjamin Falière			<benjamin@faliere.com>
  * Copyright (C) 2026		Pierre Ardoin				<developpeur@lesmetiersdubatiment.fr>
- * Copyright (C) 2026		Nick Fragoulis
- * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026-2027	Nick Fragoulis				<sonikf@users.noreply.github.com>
+ * Copyright (C) 2026		Jose Martinez				<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -329,8 +329,12 @@ function getSqlFilterEventsOfExternalUser($user, $alias = '')
 		return '';
 	}
 	$sql = " AND (".$alias."code IS NULL OR ".$alias."code NOT LIKE 'TICKET_MSG_PRIVATE%')"; // @phan-suppress-current-line SqlInjection
-	$sql .= " AND (".$alias."elementtype IS NULL OR ".$alias."elementtype <> 'ticket' OR ".$alias."fk_element IN (SELECT tkext.rowid"; // @phan-suppress-current-line SqlInjection
-	$sql .= " FROM ".MAIN_DB_PREFIX."ticket as tkext WHERE tkext.fk_soc = ".((int) $user->socid)."))";
+	$sql .= " AND (".$alias."elementtype IS NULL OR ".$alias."elementtype <> 'ticket'"; // @phan-suppress-current-line SqlInjection
+	if (isModEnabled('ticket')) {	// The table llx_ticket does not exist if the module was never enabled
+		$sql .= " OR (".$alias."fk_element IN (SELECT tkext.rowid"; // @phan-suppress-current-line SqlInjection
+		$sql .= " FROM ".MAIN_DB_PREFIX."ticket as tkext WHERE tkext.fk_soc = ".((int) $user->socid)."))";
+	}
+	$sql .= ")";
 	return $sql;
 }
 

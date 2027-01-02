@@ -224,22 +224,22 @@ if (empty($reshook)) {
 	include DOL_DOCUMENT_ROOT . '/core/actions_lineupdown.inc.php';  // Must be 'include', not 'include_once'
 
 	// Create the purchase orders of the suppliers
-	if ($action == 'confirm_createpurchaseorders' && $confirm == 'yes' && $usercancreatepurchaseorder) {
-		$result = $object->createPurchaseOrders($user);
-		if (is_array($result)) {
-			if (!empty($result['noprice'])) {
-				setEventMessages($langs->trans('ProductsWithoutSupplierPrice', implode(', ', $result['noprice'])), null, 'warnings');
-			}
-			if (!empty($result['orders'])) {
-				setEventMessages($langs->trans('OrderCreated'), null, 'mesgs');
-			}
-			header("Location: " . $_SERVER['PHP_SELF'] . '?id=' . $object->id);
-			exit;
-		} else {
-			setEventMessages($object->error, $object->errors, 'errors');
-			$action = '';
-		}
-	}
+	//if ($action == 'confirm_createpurchaseorders' && $confirm == 'yes' && $usercancreatepurchaseorder) {
+	//	$result = $object->createPurchaseOrders($user);
+	//	if (is_array($result)) {
+	//		if (!empty($result['noprice'])) {
+	//			setEventMessages($langs->trans('ProductsWithoutSupplierPrice', implode(', ', $result['noprice'])), null, 'warnings');
+	//		}
+	//		if (!empty($result['orders'])) {
+	//			setEventMessages($langs->trans('OrderCreated'), null, 'mesgs');
+	//		}
+	//		header("Location: " . $_SERVER['PHP_SELF'] . '?id=' . $object->id);
+	//		exit;
+	//	} else {
+	//		setEventMessages($object->error, $object->errors, 'errors');
+	//		$action = '';
+	//	}
+	//}
 
 	// Action clone object
 	if ($action == 'confirm_clone' && $confirm == 'yes' && $usercancreate) {
@@ -2826,24 +2826,24 @@ if ($action == 'create' && $usercancreate) {
 
 			print '<tr><td>' . $langs->trans($newclassname) . '</td><td>' . $objectsrc->getNomUrl(1) . '</td></tr>';
 
-			// Amount
-			print '<tr><td>' . $langs->trans('AmountHT') . '</td><td>' . price($objectsrc->total_ht) . '</td></tr>';
-			print '<tr><td>' . $langs->trans('AmountVAT') . '</td><td>' . price($objectsrc->total_tva) . "</td></tr>";
-			if ($mysoc->localtax1_assuj == "1" || $objectsrc->total_localtax1 != 0) { 		// Localtax1 RE
-				print '<tr><td>' . $langs->transcountry("AmountLT1", $mysoc->country_code) . '</td><td>' . price($objectsrc->total_localtax1) . "</td></tr>";
-			}
+			// Amounts of source object are not displayed: lines can be selected to include into the order, so totals of source may differ from totals of order.
+			//print '<tr><td>' . $langs->trans('AmountHT') . '</td><td>' . price($objectsrc->total_ht) . '</td></tr>';
+			//print '<tr><td>' . $langs->trans('AmountVAT') . '</td><td>' . price($objectsrc->total_tva) . "</td></tr>";
+			//if ($mysoc->localtax1_assuj == "1" || $objectsrc->total_localtax1 != 0) { 		// Localtax1 RE
+			//	print '<tr><td>' . $langs->transcountry("AmountLT1", $mysoc->country_code) . '</td><td>' . price($objectsrc->total_localtax1) . "</td></tr>";
+			//}
 
-			if ($mysoc->localtax2_assuj == "1" || $objectsrc->total_localtax2 != 0) { 		// Localtax2 IRPF
-				print '<tr><td>' . $langs->transcountry("AmountLT2", $mysoc->country_code) . '</td><td>' . price($objectsrc->total_localtax2) . "</td></tr>";
-			}
+			//if ($mysoc->localtax2_assuj == "1" || $objectsrc->total_localtax2 != 0) { 		// Localtax2 IRPF
+			//	print '<tr><td>' . $langs->transcountry("AmountLT2", $mysoc->country_code) . '</td><td>' . price($objectsrc->total_localtax2) . "</td></tr>";
+			//}
 
-			print '<tr><td>' . $langs->trans('AmountTTC') . '</td><td>' . price($objectsrc->total_ttc) . "</td></tr>";
+			//print '<tr><td>' . $langs->trans('AmountTTC') . '</td><td>' . price($objectsrc->total_ttc) . "</td></tr>";
 
-			if (isModEnabled("multicurrency")) {
-				print '<tr><td>'.$langs->trans('MulticurrencyAmountHT').'</td><td>'.price($objectsrc->multicurrency_total_ht, 0, $langs, 1, -1, -1, $objectsrc->multicurrency_code).'</td></tr>';
-				print '<tr><td>'.$langs->trans('MulticurrencyAmountVAT').'</td><td>'.price($objectsrc->multicurrency_total_tva, 0, $langs, 1, -1, -1, $objectsrc->multicurrency_code)."</td></tr>";
-				print '<tr><td>'.$langs->trans('MulticurrencyAmountTTC').'</td><td>'.price($objectsrc->multicurrency_total_ttc, 0, $langs, 1, -1, -1, $objectsrc->multicurrency_code)."</td></tr>";
-			}
+			//if (isModEnabled("multicurrency")) {
+			//	print '<tr><td>'.$langs->trans('MulticurrencyAmountHT').'</td><td>'.price($objectsrc->multicurrency_total_ht, 0, $langs, 1, -1, -1, $objectsrc->multicurrency_code).'</td></tr>';
+			//	print '<tr><td>'.$langs->trans('MulticurrencyAmountVAT').'</td><td>'.price($objectsrc->multicurrency_total_tva, 0, $langs, 1, -1, -1, $objectsrc->multicurrency_code)."</td></tr>";
+			//	print '<tr><td>'.$langs->trans('MulticurrencyAmountTTC').'</td><td>'.price($objectsrc->multicurrency_total_ttc, 0, $langs, 1, -1, -1, $objectsrc->multicurrency_code)."</td></tr>";
+			//}
 		}
 
 		print "\n";
@@ -3224,9 +3224,9 @@ if ($action == 'create' && $usercancreate) {
 		}
 
 		// Create the purchase orders confirmation
-		if ($action == 'createpurchaseorders') {
-			$formconfirm = $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('CreatePurchaseOrdersPerSupplier'), $langs->trans('ConfirmCreatePurchaseOrders'), 'confirm_createpurchaseorders', '', 'yes', 1);
-		}
+		//if ($action == 'createpurchaseorders') {
+		//	$formconfirm = $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('CreatePurchaseOrdersPerSupplier'), $langs->trans('ConfirmCreatePurchaseOrders'), 'confirm_createpurchaseorders', '', 'yes', 1);
+		//}
 
 		// Subtotal line form
 		if ($action == 'add_title_line') {
@@ -3874,13 +3874,14 @@ if ($action == 'create' && $usercancreate) {
 						'label' => 'AddPurchaseOrder',
 						'url' => '/fourn/commande/card.php?action=create&amp;origin=' . urlencode($object->element) . '&amp;originid=' . ((int) $object->id)
 					);
-					$arrayforbutaction[] = array(
-						'lang' => 'orders',
-						'enabled' => (isModEnabled("supplier_order") && $object->status > Commande::STATUS_DRAFT),
-						'perm' => $usercancreatepurchaseorder,
-						'label' => 'CreatePurchaseOrdersPerSupplier',
-						'url' => '/commande/card.php?id=' . ((int) $object->id) . '&amp;action=createpurchaseorders&amp;token=' . newToken()
-					);
+					// TODO The creation of purchase orders (one per supplier) must be implemented as a choice into the "Create purchase order" option instead of a dedicated button.
+					//$arrayforbutaction[] = array(
+					//	'lang' => 'orders',
+					//	'enabled' => (isModEnabled("supplier_order") && $object->status > Commande::STATUS_DRAFT),
+					//	'perm' => $usercancreatepurchaseorder,
+					//	'label' => 'CreatePurchaseOrdersPerSupplier',
+					//	'url' => '/commande/card.php?id=' . ((int) $object->id) . '&amp;action=createpurchaseorders&amp;token=' . newToken()
+					//);
 				}
 
 				/*if (isModEnabled("supplier_order") && $object->status > Commande::STATUS_DRAFT && $object->getNbOfServicesLines() > 0) {

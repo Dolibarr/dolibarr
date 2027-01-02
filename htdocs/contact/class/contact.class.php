@@ -743,6 +743,8 @@ class Contact extends CommonObject
 				// If contact is linked to a user
 				$tmpobj = new User($this->db);
 				$tmpobj->fetch($this->user_id);
+				// @phan-suppress-next-line PhanTypeMismatchProperty
+				$tmpobj->oldcopy = clone $tmpobj;
 				$usermustbemodified = 0;
 				if ($tmpobj->office_phone != $this->phone_pro) {
 					$tmpobj->office_phone = $this->phone_pro;

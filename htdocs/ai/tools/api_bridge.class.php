@@ -748,7 +748,7 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'index' => [
-					'default_properties' => 'id,ref,socid,date,date_lim_reglement,total_ht,total_ttc,paye,remaintopay',
+					'default_properties' => 'id,ref,socid,date,date_lim_reglement,total_ht,total_tva,total_ttc,paye,remaintopay',
 					'description' => "Use 'status' for the usual questions (unpaid, paid, drafts). Oldest first: sortfield 't.datef' with sortorder 'ASC' (due-date order: 't.date_lim_reglement'). Set withLines=false for lists: lines are large and rarely needed. Amounts: total_ht (excl. tax), total_tva, total_ttc (incl. tax), paye (1=paid). Dates are unix timestamps: date (invoice date), date_lim_reglement (due date). Overdue unpaid invoices: status='unpaid' plus sqlfilters \"(t.date_lim_reglement:<:'YYYY-MM-DD')\". Useful sqlfilters fields: t.ref, t.datef, t.total_ttc, t.fk_soc, t.type (0=standard, 1=replacement, 2=credit note, 3=deposit, 4=proforma), t.fk_statut (0=draft, 1=validated, 2=paid, 3=abandoned).",
 					'params' => [
 						'thirdparty_ids' => "Comma-separated third-party rowids to restrict to (e.g. '1,5'). Look the rowid up with api_thirdparties_list first when only a name is known.",
@@ -1774,7 +1774,7 @@ class ToolApiBridge extends McpTool
 		// they all call, 'fixed_params' the arguments forced on the call.
 		$uploadParams = [
 			'filename' => "Name of the file to create (e.g. 'photo.jpg').",
-			'filecontent' => "Content of the file. For a file the user attached to the chat, give only its reference (e.g. '@attachment1'), never its content: the file is put on execution. Omit to create an empty file.",
+			'filecontent' => "Content of the file. For a file attached to the current chat, give only its reference (e.g. '@attachment1'), never its content: the reference is resolved into the content on execution. This works only inside the chat session that received the file (an MCP client must instead send the content, base64-encoded with fileencoding='base64'). Omit to create an empty file.",
 			'fileencoding' => "'base64' when filecontent is base64-encoded, empty (default) for plain text.",
 			'overwriteifexists' => "1 to overwrite a file that already exists with the same name, 0 (default) to fail instead.",
 			'createdirifnotexists' => "1 (default) to create the subdirectories when they do not exist, 0 to fail."
@@ -1807,7 +1807,7 @@ class ToolApiBridge extends McpTool
 				// Dolibarr right covers every area (an invoice needs facture/...).
 				'post' => [
 					'suffix' => 'upload',
-					'description' => "Attach a file to a business object. Give modulepart (the object type), the ref of the object (its directory is derived from it; for a third party or a contact use the rowid instead), and filecontent: the reference of a file attached to the chat (e.g. '@attachment1'), or a content base64-encoded with fileencoding='base64'. The user confirms before anything is written.",
+					'description' => "Attach a file to a business object. Give modulepart (the object type), the ref of the object (its directory is derived from it; for a third party or a contact use the rowid instead) and filecontent: the content base64-encoded with fileencoding='base64', or, for a file attached to the current chat, only its reference (e.g. '@attachment1'). The user confirms before anything is written.",
 					'write' => [
 						'preview' => 'AIPreviewUploadDocument',
 						'required' => ['filename', 'modulepart', 'ref'],
@@ -1854,7 +1854,7 @@ class ToolApiBridge extends McpTool
 					'suffix' => 'upload',
 					'module' => 'ecm',
 					'fixed_params' => ['modulepart' => 'ecm'],
-					'description' => "Upload a file into the DMS (ECM module) manual area, the free directory tree where users file documents not linked to a business object. Give subdir (the directory inside the tree, preferably an existing one) and filecontent: the reference of a file attached to the chat (e.g. '@attachment1'), or a content base64-encoded with fileencoding='base64'. The user confirms before anything is written.",
+					'description' => "Upload a file into the DMS (ECM module) manual area, the free directory tree where users file documents not linked to a business object. Give subdir (the directory inside the tree, preferably an existing one) and filecontent: the content base64-encoded with fileencoding='base64', or, for a file attached to the current chat, only its reference (e.g. '@attachment1'). The user confirms before anything is written.",
 					'write' => [
 						'preview' => 'AIPreviewUploadDocument',
 						'required' => ['filename'],
@@ -1899,7 +1899,7 @@ class ToolApiBridge extends McpTool
 				'post' => [
 					'suffix' => 'upload',
 					'fixed_params' => ['modulepart' => 'medias'],
-					'description' => "Upload a file into the public medias directory, where the images, videos and documents of the websites of the website module are stored: the file becomes publicly reachable. Give subdir (e.g. 'image/mywebsite' for the images of the website mywebsite) and filecontent: the reference of a file attached to the chat (e.g. '@attachment1'), or a content base64-encoded with fileencoding='base64'. The user confirms before anything is written.",
+					'description' => "Upload a file into the public medias directory, where the images, videos and documents of the websites of the website module are stored: the file becomes publicly reachable. Give subdir (e.g. 'image/mywebsite' for the images of the website mywebsite) and filecontent: the content base64-encoded with fileencoding='base64', or, for a file attached to the current chat, only its reference (e.g. '@attachment1'). The user confirms before anything is written.",
 					'write' => [
 						'preview' => 'AIPreviewUploadDocument',
 						'required' => ['filename', 'subdir'],
@@ -9086,6 +9086,38 @@ class ToolApiBridge extends McpTool
 	}
 
 	/**
+	 * Apply the compact default projection of a list tool.
+	 *
+	 * An explicit withLines=true must keep the lines in the projection:
+	 * otherwise the default properties silently drop them and the caller
+	 * gets header fields only, although it asked for the lines. An explicit
+	 * 'properties' from the caller always wins and is left untouched.
+	 *
+	 * @param  array<string, mixed> $args       Tool arguments (named)
+	 * @param  array<string, mixed> $methodmeta Whitelist entry of the method
+	 * @return array<string, mixed>             Arguments with 'properties' set when defaulted
+	 */
+	private function applyDefaultProperties(array $args, array $methodmeta)
+	{
+		if (empty($methodmeta['default_properties']) || array_key_exists('properties', $args)) {
+			return $args;
+		}
+		$properties = (string) $methodmeta['default_properties'];
+		if (array_key_exists('withLines', $args)) {
+			$withlines = $args['withLines'];
+			if (!is_bool($withlines)) {
+				$withlines = !in_array(dol_strtolower(trim((string) $withlines)), array('false', '0', 'no', ''), true);
+			}
+			$propertynames = array_map('trim', explode(',', $properties));
+			if ($withlines && !in_array('lines', $propertynames, true)) {
+				$properties .= ',lines';
+			}
+		}
+		$args['properties'] = $properties;
+		return $args;
+	}
+
+	/**
 	 * Execute a bridged tool: authenticate the acting user, call the API method
 	 * in-process with positional arguments, catch RestException.
 	 *
@@ -9202,9 +9234,7 @@ class ToolApiBridge extends McpTool
 			}
 			unset($args[$byarg]);
 		}
-		if (!empty($methodmeta['default_properties']) && !array_key_exists('properties', $args)) {
-			$args['properties'] = $methodmeta['default_properties'];
-		}
+		$args = $this->applyDefaultProperties($args, $methodmeta);
 		// The rowid of an object is its property 'id': a model that asks 'rowid' (the SQL name) would get no identifier.
 		if (isset($args['properties']) && is_string($args['properties'])) {
 			$propertynames = array_map('trim', explode(',', $args['properties']));
@@ -9428,13 +9458,16 @@ class ToolApiBridge extends McpTool
 					$message = 'Access denied or resource error (HTTP '.($code > 0 ? $code : 500).').';
 				}
 				if (strpos($message, 'Error when validating parameter sqlfilters') === 0) {
-					// The API's own wording ("Bad syntax of the search string: ...")
-					// shows the user a query they never wrote: say what went wrong
-					// and what to do instead.
+					// Keep the guidance, then add the API detail after the "->"
+					// separator so the caller can fix its filter and retry.
 					global $langs;
 					dol_syslog(get_class($this).'::execute '.$name.' '.$message, LOG_WARNING);
 					$langs->load('other');
+					$parts = explode('->', $message, 2);
 					$message = $langs->transnoentitiesnoconv('AIBadSearchFilter');
+					if (count($parts) === 2 && trim($parts[1]) !== '') {
+						$message .= ' '.trim($parts[1]);
+					}
 				} elseif (in_array($code, array(401, 403, 404), true)) {
 					// The API answers in English ("Workstation not found"): show the
 					// user a message in their language, the API wording goes to the log.

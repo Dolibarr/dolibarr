@@ -58,6 +58,9 @@ Manage them with the MCP tools `api_documents_medias_*` (paths are always relati
 - `api_documents_medias_download`: get the content (base64) of one small file. Param: `original_file` (e.g. `image/mywebsite/picture.png`).
 - `api_documents_medias_upload`: upload a file. Params: `filename`, `subdir`, `filecontent` (base64) with `fileencoding='base64'`, `overwriteifexists`, `createdirifnotexists` (set it to 1 if the directory may not exist yet). The user is asked to confirm before the file is written. The file becomes publicly reachable.
 
+Prefer sending `filecontent` base64-encoded: a chat attachment reference (`@attachment1`) is resolved only inside the chat session that received the file, so from anywhere else it is refused. Whatever the method, after an upload always check the size of the new file with
+`api_documents_medias_list` before linking it into a page: it must match the size of the source file. An upload that silently stored a dozen bytes would otherwise publish a broken image.
+
 Conventions for the website `mywebsite` (use the `ref` of the website):
 
 - Images go into `image/mywebsite/`. To show one in a page, insert into the `content`:
